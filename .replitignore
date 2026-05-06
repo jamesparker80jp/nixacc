@@ -1,0 +1,21 @@
+# The format of this file is identical to `.dockerignore`.
+# It is used to reduce the size of deployed images and downloads.
+
+# Replit agent local data
+.local
+
+# Build cache (Vite, esbuild, pnpm)
+.cache
+
+# Dependencies — reinstall with `pnpm install` / `npm install`
+node_modules
+nixron/node_modules
+
+# Build outputs (intermediate only — artifact build outputs must be included)
+nixron/dist
+
+# Agent conversation screenshots (not app assets)
+attached_assets
+
+# Git history
+.git

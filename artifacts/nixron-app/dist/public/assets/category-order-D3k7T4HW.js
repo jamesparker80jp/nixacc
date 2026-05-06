@@ -1,0 +1,1 @@
+const t=["chat","image","video","writing","coding","marketing","productivity","social-media","automation","business","learning","research","audio","music","sales","email","finance","security","healthcare","legal","art-generation"];function c(e){return[...e].sort((a,s)=>{const i=t.indexOf(a.slug),n=t.indexOf(s.slug);return(i===-1?1/0:i)-(n===-1?1/0:n)})}export{c as s};

@@ -1,0 +1,17 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 220 48" fill="none">
+  <defs>
+    <linearGradient id="nixron-grad" x1="0" y1="0" x2="220" y2="0" gradientUnits="userSpaceOnUse">
+      <stop offset="0" stop-color="#4ab8ff"/>
+      <stop offset="1" stop-color="#4ae7ff"/>
+    </linearGradient>
+  </defs>
+  <text
+    x="0"
+    y="38"
+    font-family="'Inter', 'Helvetica Neue', Arial, sans-serif"
+    font-size="42"
+    font-weight="800"
+    letter-spacing="-1.5"
+    fill="url(#nixron-grad)"
+  >Nixron</text>
+</svg>
