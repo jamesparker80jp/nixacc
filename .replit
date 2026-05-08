@@ -42,7 +42,7 @@ args = "cd nixron && NODE_OPTIONS='--max-old-space-size=384' PORT=3000 npm run d
 waitForPort = 3000
 
 [agent]
-stack = "PNPM_WORKSPACE"
+stack = "BEST_EFFORT_FALLBACK"
 expertMode = true
 
 [postMerge]
