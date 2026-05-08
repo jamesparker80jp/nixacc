@@ -4,7 +4,7 @@
   "private": true,
   "type": "module",
   "scripts": {
-    "dev": "cd ../../nixron && NODE_OPTIONS='--max-old-space-size=384' PORT=3000 npm run dev",
+    "dev": "cd ../../nixron && NODE_OPTIONS='--max-old-space-size=384' npm run dev",
     "build": "tsx build.ts",
     "typecheck": "echo 'typecheck skipped for nixron standalone app'"
   },
