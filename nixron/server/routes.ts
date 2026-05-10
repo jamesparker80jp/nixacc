@@ -65,29 +65,10 @@ export async function registerRoutes(
   app.get("/robots.txt", (req, res) => {
     const baseUrl = getBaseUrl(req);
     res.type("text/plain");
+    res.set("Cache-Control", "public, max-age=86400");
     res.send(`User-agent: *
 Allow: /
 Disallow: /admin/
-Disallow: /category/
-Disallow: /categories
-Disallow: /tag/
-Disallow: /tags
-Disallow: /es/category/
-Disallow: /es/categories
-Disallow: /es/tag/
-Disallow: /es/tags
-Disallow: /de/category/
-Disallow: /de/categories
-Disallow: /de/tag/
-Disallow: /de/tags
-Disallow: /fr/category/
-Disallow: /fr/categories
-Disallow: /fr/tag/
-Disallow: /fr/tags
-Disallow: /pt-br/category/
-Disallow: /pt-br/categories
-Disallow: /pt-br/tag/
-Disallow: /pt-br/tags
 
 Sitemap: ${baseUrl}/sitemap.xml
 `);
@@ -107,22 +88,25 @@ Sitemap: ${baseUrl}/sitemap.xml
     return links;
   }
 
-  function sitemapUrlEntryForLang(baseUrl: string, lang: string, path: string, lastmod: string): string {
+  function sitemapUrlEntryForLang(baseUrl: string, lang: string, path: string, lastmod: string, changefreq = "weekly", priority = "0.7"): string {
     const loc = lang === "en" ? `${baseUrl}${path}` : `${baseUrl}/${lang}${path}`;
-    return `  <url>\n    <loc>${loc}</loc>\n    <lastmod>${lastmod}</lastmod>\n${sitemapHreflangBlock(baseUrl, path)}\n  </url>\n`;
+    return `  <url>\n    <loc>${loc}</loc>\n    <lastmod>${lastmod}</lastmod>\n    <changefreq>${changefreq}</changefreq>\n    <priority>${priority}</priority>\n${sitemapHreflangBlock(baseUrl, path)}\n  </url>\n`;
   }
 
   app.get("/sitemap.xml", async (_req, res) => {
     try {
       const baseUrl = getBaseUrl(_req);
-      const now = new Date().toISOString();
-      let xml = `<?xml version="1.0" encoding="UTF-8"?>\n<?xml-stylesheet type="text/xsl" href="/sitemap-index.xsl"?>\n`;
+      const now = new Date().toISOString().split("T")[0];
+      let xml = `<?xml version="1.0" encoding="UTF-8"?>\n`;
       xml += `<sitemapindex xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">\n`;
       for (const lang of ALL_LANGS) {
-        xml += `  <sitemap>\n    <loc>${baseUrl}/${lang}-sitemap.xml</loc>\n    <lastmod>${now}</lastmod>\n  </sitemap>\n`;
+        for (const type of CONTENT_TYPES) {
+          xml += `  <sitemap>\n    <loc>${baseUrl}/${lang}-${type}-sitemap.xml</loc>\n    <lastmod>${now}</lastmod>\n  </sitemap>\n`;
+        }
       }
       xml += `</sitemapindex>`;
-      res.type("application/xml");
+      res.type("application/xml; charset=utf-8");
+      res.set("Cache-Control", "public, max-age=3600");
       res.send(xml);
     } catch (error) {
       console.error("Sitemap index error:", error);
@@ -167,38 +151,24 @@ Sitemap: ${baseUrl}/sitemap.xml
         const baseUrl = getBaseUrl(req);
         const now = new Date().toISOString().split("T")[0];
 
-        let xml = `<?xml version="1.0" encoding="UTF-8"?>\n<?xml-stylesheet type="text/xsl" href="/sitemap.xsl"?>\n`;
+        let xml = `<?xml version="1.0" encoding="UTF-8"?>\n`;
         xml += `<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9" xmlns:xhtml="http://www.w3.org/1999/xhtml">\n`;
 
         if (type === "pages") {
           for (const page of STATIC_PAGES) {
-            xml += sitemapUrlEntryForLang(baseUrl, lang, page, now);
+            xml += sitemapUrlEntryForLang(baseUrl, lang, page, now, "daily", page === "" ? "1.0" : "0.5");
           }
         } else if (type === "tools") {
           const allTools = await storage.getTools(true);
           for (const tool of allTools) {
             if (tool.status === "draft") continue;
-            xml += sitemapUrlEntryForLang(baseUrl, lang, `/tools/${tool.slug}`, now);
+            xml += sitemapUrlEntryForLang(baseUrl, lang, `/tools/${tool.slug}`, now, "weekly", "0.8");
           }
         }
 
         xml += `</urlset>`;
-        res.type("application/xml");
-        return res.send(xml);
-      }
-
-      const langMatch = parseSitemapFilename(filename);
-      if (langMatch && !langMatch.type && ALL_LANGS.includes(langMatch.lang)) {
-        const lang = langMatch.lang;
-        const baseUrl = getBaseUrl(req);
-        const now = new Date().toISOString();
-        let xml = `<?xml version="1.0" encoding="UTF-8"?>\n<?xml-stylesheet type="text/xsl" href="/sitemap-index.xsl"?>\n`;
-        xml += `<sitemapindex xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">\n`;
-        for (const type of CONTENT_TYPES) {
-          xml += `  <sitemap>\n    <loc>${baseUrl}/${lang}-${type}-sitemap.xml</loc>\n    <lastmod>${now}</lastmod>\n  </sitemap>\n`;
-        }
-        xml += `</sitemapindex>`;
-        res.type("application/xml");
+        res.type("application/xml; charset=utf-8");
+        res.set("Cache-Control", "public, max-age=3600");
         return res.send(xml);
       }
 

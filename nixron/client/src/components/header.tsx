@@ -121,9 +121,9 @@ export default function Header() {
   return (
     <header className="relative z-50 border-b border-border/60 bg-background">
       <div className="h-[2px] w-full bg-gradient-to-r from-primary/80 via-primary to-primary/60" />
-      <div className="max-w-7xl mx-auto flex items-center justify-between gap-4 px-4 sm:px-6 h-14 sm:h-16">
+      <div className="max-w-7xl mx-auto flex items-center justify-between gap-4 px-4 sm:px-6 h-16 sm:h-20">
         <a href={navPrefix || "/"} data-testid="link-home">
-          <img src={logoPng} alt="Nixron" className="h-7 sm:h-8 w-auto rounded-sm" width={120} height={28} />
+          <img src={logoPng} alt="Nixron" className="h-11 sm:h-14 w-auto rounded-sm" width={180} height={56} />
         </a>
 
         <div className="flex items-center gap-2 sm:gap-4">
