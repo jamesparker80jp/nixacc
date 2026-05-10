@@ -2,12 +2,25 @@
 // Artifact proxy: waits for port 5000 (main server) then proxies PORT -> 5000.
 // The artifact system sets PORT=21923, so this makes the artifact canvas iframe
 // work without running a second nixron server (no memory competition).
+//
+// STARTUP SAFETY: kills any stale process on FROM before binding so EADDRINUSE
+// can never crash this script, even after an unclean Replit environment wake-up.
 
 const http = require('http');
+const { execSync } = require('child_process');
+
 const TARGET = 5000;
 const FROM = parseInt(process.env.PORT || '21923', 10);
 
 console.log(`[artifact-proxy] Waiting for nixron on port ${TARGET}...`);
+
+// Kill anything still holding FROM so we never get EADDRINUSE
+try {
+  execSync(`fuser -k ${FROM}/tcp`, { stdio: 'ignore' });
+  console.log(`[artifact-proxy] Cleared any stale process on port ${FROM}`);
+} catch (_) {
+  // fuser exits non-zero when no process found — that's fine
+}
 
 let started = false;
 
@@ -63,10 +76,16 @@ function startProxy() {
 
   server.on('error', (err) => {
     if (err.code === 'EADDRINUSE') {
-      console.error(`[artifact-proxy] Port ${FROM} busy, retrying in 3s...`);
-      setTimeout(() => server.listen(FROM, '0.0.0.0'), 3000);
+      // Belt-and-suspenders: kill again and retry after a short delay
+      console.error(`[artifact-proxy] Port ${FROM} still busy — force-clearing and retrying in 2s...`);
+      try { execSync(`fuser -k ${FROM}/tcp`, { stdio: 'ignore' }); } catch (_) {}
+      setTimeout(() => {
+        server.close();
+        startProxy();
+      }, 2000);
     } else {
-      console.error('[artifact-proxy] Error:', err.message);
+      console.error('[artifact-proxy] Fatal error:', err.message);
+      process.exit(1);
     }
   });
 

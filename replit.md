@@ -22,11 +22,31 @@ Located in `nixron/` — a standalone Express + React (Vite) application.
 
 ### Running
 
-The app runs via `scripts/start.sh` which:
-1. Starts nixron directly on port 21923: `cd nixron && PORT=21923 NODE_OPTIONS='--max-old-space-size=384' npm run dev`
-2. Starts the api-server on port 8080 (proxies to nixron at 21923)
+Only **one workflow** needs to run:
 
-Workflow: "Start application" — runs `bash scripts/start.sh`
+1. **"Start application"** (`bash scripts/start.sh`) — starts BOTH services:
+   - Nixron app directly on **port 5000** (main webview, external port 80)
+   - Artifact proxy in background on **port 21923** (canvas iframe, external port 3000)
+
+`scripts/start.sh` launches `scripts/artifact-proxy.cjs` as a background process first (it self-polls for port 5000), then `exec`s nixron. Both ports are open within ~10 seconds of startup.
+
+**CRITICAL — do not break this setup:**
+- nixron runs on **port 5000**, not 21923
+- `scripts/start.sh` must always `export PORT=5000` and launch the proxy with `PORT=21923`
+- `scripts/artifact-proxy.cjs` runs `fuser -k PORT/tcp` before binding to clear any stale process — never remove this
+- `.replit` must always have **both** port mappings:
+  ```toml
+  [[ports]]
+  localPort = 5000
+  externalPort = 80
+
+  [[ports]]
+  localPort = 21923
+  externalPort = 3000
+  ```
+- If you call `configureWorkflow` or `verifyAndReplaceDotReplit`, you MUST preserve both port entries or the canvas iframe will break
+
+**Why this design:** The old setup had a chain (artifact waited for api-server, api-server waited for nixron) that could hang for 30+ minutes. The new design: "Start application" is the only required workflow — it opens both ports independently, with no chain and no waiting.
 
 ### Structure
 
