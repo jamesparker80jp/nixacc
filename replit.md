@@ -32,9 +32,9 @@ Only **one workflow** needs to run:
 
 **CRITICAL — do not break this setup:**
 - nixron runs on **port 5000**, not 21923
-- `scripts/start.sh` must always `export PORT=5000` and launch the proxy with `PORT=21923`
-- `scripts/artifact-proxy.cjs` runs `fuser -k PORT/tcp` before binding to clear any stale process — never remove this
-- `.replit` must always have **both** port mappings:
+- `scripts/start.sh` must always `export PORT=5000` (no background proxy — port 21923 is owned exclusively by the artifact workflow)
+- `scripts/artifact-proxy.cjs` **binds port 21923 immediately at startup** (serves 503 until target is ready), then polls for port 5000. This lets the platform's port-validation check pass instantly.
+- `.replit` must always have **both** port mappings — **losing the 21923 entry causes `restart_workflow` to always fail with "DIDNT_OPEN_A_PORT"** even when the proxy is running:
   ```toml
   [[ports]]
   localPort = 5000
@@ -44,9 +44,10 @@ Only **one workflow** needs to run:
   localPort = 21923
   externalPort = 3000
   ```
-- If you call `configureWorkflow` or `verifyAndReplaceDotReplit`, you MUST preserve both port entries or the canvas iframe will break
+- If you call `verifyAndReplaceDotReplit` for any reason, you MUST include both `[[ports]]` entries above or the artifact workflow will permanently fail.
+- `lsof` and `fuser` are NOT available in this environment. Port cleanup uses `/proc/net/tcp` + `/proc/<pid>/fd/` symlinks (pure Node.js, in `artifact-proxy.cjs`).
 
-**Why this design:** The old setup had a chain (artifact waited for api-server, api-server waited for nixron) that could hang for 30+ minutes. The new design: "Start application" is the only required workflow — it opens both ports independently, with no chain and no waiting.
+**Why this design:** The old setup had a chain (artifact waited for api-server, api-server waited for nixron) that could hang for 30+ minutes. The new design makes nixron start immediately and independently on port 5000, with a lightweight proxy on port 21923 that starts serving instantly.
 
 ### Structure
 

@@ -56,3 +56,7 @@ channel = "stable-25_05"
 [[ports]]
 localPort = 5000
 externalPort = 80
+
+[[ports]]
+localPort = 21923
+externalPort = 3000
