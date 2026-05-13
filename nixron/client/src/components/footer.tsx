@@ -13,7 +13,7 @@ export default function Footer() {
             </p>
           </div>
           <div>
-            <h3 className="font-semibold text-base mb-6 text-foreground">Quick Links</h3>
+            <p className="font-semibold text-base mb-6 text-foreground">Quick Links</p>
             <ul className="space-y-3 text-sm">
               <li><Link href="/" className="text-muted-foreground transition-colors hover:text-foreground duration-200" data-testid="link-footer-home">Home</Link></li>
               <li><Link href="/categories" className="text-muted-foreground transition-colors hover:text-foreground duration-200" data-testid="link-footer-categories">Categories</Link></li>
@@ -21,7 +21,7 @@ export default function Footer() {
             </ul>
           </div>
           <div>
-            <h3 className="font-semibold text-base mb-6 text-foreground">Categories</h3>
+            <p className="font-semibold text-base mb-6 text-foreground">Categories</p>
             <ul className="space-y-3 text-sm">
               <li><Link href="/category/productivity" className="text-muted-foreground transition-colors hover:text-foreground duration-200" data-testid="link-footer-productivity">Productivity</Link></li>
               <li><Link href="/category/generative-art" className="text-muted-foreground transition-colors hover:text-foreground duration-200" data-testid="link-footer-art">Generative Art</Link></li>
