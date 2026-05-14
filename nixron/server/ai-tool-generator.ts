@@ -580,15 +580,15 @@ async function step3_estimatePopularity(
     return score;
   }
 
-  onProgress?.({ step: "popularity", message: "Estimating tool popularity with Claude..." });
+  onProgress?.({ step: "popularity", message: "Estimating tool popularity with Gemini..." });
 
-  const response = await callWithRetry(() => getAnthropic().messages.create({
-    model: "claude-sonnet-4-6",
-    max_tokens: 512,
-    messages: [
-      {
-        role: "user",
-        content: `Estimate the popularity of the AI/software tool "${toolName}" (${domain}).
+  const geminiApiKey = process.env.GEMINI_API_KEY;
+  if (!geminiApiKey) {
+    console.error("GEMINI_API_KEY not set, skipping popularity estimation");
+    return 0;
+  }
+
+  const prompt = `Estimate the popularity of the AI/software tool "${toolName}" (${domain}).
 
 Consider these factors:
 - How well-known is this tool in the tech community?
@@ -612,23 +612,33 @@ Scoring guide:
 The pricing type is: ${pricingType}
 Be realistic. Most tools score between 50-1000. Only truly mainstream tools with millions of active users score above 3000.
 
-Respond with valid JSON only.`,
-      },
-    ],
-  }), "popularity estimation");
-
-  if (tokenAccumulator && response.usage) {
-    tokenAccumulator.promptTokens += response.usage.input_tokens;
-    tokenAccumulator.completionTokens += response.usage.output_tokens;
-  }
+Respond with valid JSON only.`;
 
   try {
-    const popTextBlock = response.content.find((b: { type: string }) => b.type === "text");
-    const content = popTextBlock && popTextBlock.type === "text" ? (popTextBlock as { type: "text"; text: string }).text.trim() : "";
-    const parsed = JSON.parse(stripCodeFences(content));
+    const geminiResponse = await callWithRetry(async () => {
+      const res = await fetch(
+        `https://generativelanguage.googleapis.com/v1beta/models/gemini-2.0-flash:generateContent?key=${geminiApiKey}`,
+        {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            contents: [{ parts: [{ text: prompt }] }],
+            generationConfig: { maxOutputTokens: 512, temperature: 0.2 },
+          }),
+        }
+      );
+      if (!res.ok) {
+        const errText = await res.text();
+        throw new Error(`Gemini API error ${res.status}: ${errText}`);
+      }
+      return res.json();
+    }, "popularity estimation");
+
+    const text: string = geminiResponse?.candidates?.[0]?.content?.parts?.[0]?.text ?? "";
+    const parsed = JSON.parse(stripCodeFences(text.trim()));
     return Math.max(0, Math.min(5000, Math.round(parsed.score || 0)));
   } catch (err) {
-    console.error("Failed to parse popularity score:", err);
+    console.error("Failed to estimate popularity with Gemini:", err);
   }
   return 0;
 }
