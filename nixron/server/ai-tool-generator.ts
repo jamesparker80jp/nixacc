@@ -1006,15 +1006,21 @@ RULES:
       });
     }, "pros/cons research");
 
-    const text = (response.text ?? "").trim();
-    const parsed = JSON.parse(stripCodeFences(text));
+    const raw = (response.text ?? "").trim();
+    // Gemini with Search grounding often wraps JSON in prose — extract the outermost { … }
+    const start = raw.indexOf("{");
+    const end = raw.lastIndexOf("}");
+    if (start === -1 || end === -1 || end <= start) {
+      console.warn("[pros/cons] No JSON object found in Gemini response:", raw.slice(0, 200));
+      return { pros: [], cons: [] };
+    }
+    const jsonStr = raw.slice(start, end + 1);
+    const parsed = JSON.parse(jsonStr);
     const pros = Array.isArray(parsed.pros) ? parsed.pros.map(String).filter(Boolean).slice(0, 5) : [];
     const cons = Array.isArray(parsed.cons) ? parsed.cons.map(String).filter(Boolean).slice(0, 4) : [];
 
-    if (pros.length > 0 || cons.length > 0) {
-      console.log(`[pipeline] Pros/cons generated for ${domain}: ${pros.length} pros, ${cons.length} cons`);
-      return { pros, cons };
-    }
+    console.log(`[pipeline] Pros/cons for ${domain}: ${pros.length} pros, ${cons.length} cons`);
+    return { pros, cons };
   } catch (err) {
     console.error("Failed to generate pros/cons:", err);
   }
