@@ -189,7 +189,12 @@ function RedditInsightsSection({ tool, admin }: { tool: ToolWithCategory; admin:
   const refreshMutation = useMutation({
     mutationFn: async () => {
       const res = await apiRequest("POST", `/api/admin/tools/${tool.id}/reddit-insights`);
-      return res.json();
+      const text = await res.text();
+      try {
+        return JSON.parse(text);
+      } catch {
+        throw new Error("Server returned an unexpected response. Try again.");
+      }
     },
     onSuccess: (data) => {
       setInsights(data.redditInsights ?? null);
