@@ -203,17 +203,19 @@ async function step1c_researchPricing(
   }
 
   try {
-    const response = await callWithRetry(() => getAnthropic().messages.create({
-      model: "claude-sonnet-4-6",
-      max_tokens: 2048,
-      messages: [
-        {
-          role: "user",
-          content: `You are a pricing research assistant. ${reason}
+    const ai = new GoogleGenAI({
+      apiKey: process.env.AI_INTEGRATIONS_GEMINI_API_KEY,
+      httpOptions: {
+        apiVersion: "",
+        baseUrl: process.env.AI_INTEGRATIONS_GEMINI_BASE_URL,
+      },
+    });
 
-Research the pricing details for "${toolName}" (${domain}) based on your knowledge.
+    const prompt = `You are a pricing research assistant. ${reason}
 
-IMPORTANT: Many AI tools have changed their pricing recently (2025-2026). Tools that were previously free often now have paid plans. Do NOT assume a tool is still free unless you are very confident. If you are unsure whether pricing has changed, say so explicitly and mark prices as "may have changed" or "verify on website."
+Search the web and research the current pricing details for "${toolName}" (${domain}).
+
+IMPORTANT: Many AI tools have changed their pricing recently (2025-2026). Use real-time search to find the most up-to-date pricing. Do NOT rely solely on training data.
 
 Provide the following information:
 1. **Pricing Model**: Is it Free, Freemium, Paid, or Open Source?
@@ -228,18 +230,22 @@ Also provide:
 8. **Key features**: 3-5 main features
 9. **Target audience**: Who is this tool for?
 
-Be as specific as possible with actual dollar amounts if you know them. If you're unsure about exact prices, say so and provide your best estimate with a note that it should be verified.
+Be as specific as possible with actual dollar amounts. Return plain text, not JSON. Write it like research notes.`;
 
-If you genuinely don't know anything about this tool, say so honestly. Don't make up pricing.
-
-Return plain text, not JSON. Write it like research notes.`,
+    const response = await callWithRetry(async () => {
+      return ai.models.generateContent({
+        model: "gemini-3.1-pro-preview",
+        contents: [{ role: "user", parts: [{ text: prompt }] }],
+        config: {
+          tools: [{ googleSearch: {} }],
+          maxOutputTokens: 2048,
+          temperature: 0.2,
         },
-      ],
-    }), "pricing research");
+      });
+    }, "pricing research");
 
-    const textBlock = response.content.find((block: { type: string }) => block.type === "text");
-    if (textBlock && textBlock.type === "text") {
-      const result = (textBlock as { type: "text"; text: string }).text.trim();
+    const result = (response.text ?? "").trim();
+    if (result) {
       console.log(`[pipeline] Pricing research completed for ${domain} (${result.length} chars)`);
       return result;
     }
