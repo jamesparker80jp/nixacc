@@ -145,6 +145,65 @@ interface EditState {
   useCases: string[];
 }
 
+interface FaqItem { q: string; a: string; }
+
+function FaqSection({ tool }: { tool: ToolWithCategory }) {
+  const rawFaq = (tool as any).faq as string | null;
+  const items: FaqItem[] = React.useMemo(() => {
+    if (!rawFaq) return [];
+    try {
+      const parsed = JSON.parse(rawFaq);
+      if (Array.isArray(parsed)) return parsed.filter(i => i?.q && i?.a);
+    } catch {}
+    return [];
+  }, [rawFaq]);
+
+  const [openIdx, setOpenIdx] = React.useState<number | null>(null);
+
+  if (items.length === 0) return null;
+
+  const faqJsonLd = {
+    "@context": "https://schema.org",
+    "@type": "FAQPage",
+    mainEntity: items.map(item => ({
+      "@type": "Question",
+      name: item.q,
+      acceptedAnswer: { "@type": "Answer", text: item.a },
+    })),
+  };
+
+  return (
+    <section className="mb-8" aria-label="Frequently asked questions">
+      <script
+        type="application/ld+json"
+        dangerouslySetInnerHTML={{ __html: JSON.stringify(faqJsonLd) }}
+      />
+      <h2 className="text-lg font-bold mb-3">Frequently Asked Questions</h2>
+      <div className="divide-y divide-border/60 rounded-xl border border-border/60 overflow-hidden">
+        {items.map((item, i) => (
+          <div key={i}>
+            <button
+              onClick={() => setOpenIdx(openIdx === i ? null : i)}
+              className="w-full flex items-start justify-between gap-3 px-4 py-3.5 text-left hover:bg-muted/40 transition-colors"
+              aria-expanded={openIdx === i}
+            >
+              <span className="text-sm font-medium text-foreground leading-snug">{item.q}</span>
+              <ChevronRight
+                className={`w-4 h-4 text-muted-foreground shrink-0 mt-0.5 transition-transform ${openIdx === i ? "rotate-90" : ""}`}
+              />
+            </button>
+            {openIdx === i && (
+              <div className="px-4 pb-4 pt-0">
+                <p className="text-sm text-muted-foreground leading-relaxed">{item.a}</p>
+              </div>
+            )}
+          </div>
+        ))}
+      </div>
+    </section>
+  );
+}
+
 function ProsConsSection({ tool }: { tool: ToolWithCategory }) {
   const pros = (tool.pros ?? []) as string[];
   const cons = (tool.cons ?? []) as string[];
@@ -698,6 +757,8 @@ export default function ToolDetail() {
           )}
 
           <ProsConsSection tool={tool} />
+
+          <FaqSection tool={tool} />
 
         </div>
 
