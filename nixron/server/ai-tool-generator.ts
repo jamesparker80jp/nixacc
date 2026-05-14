@@ -1,4 +1,5 @@
 import Anthropic from "@anthropic-ai/sdk";
+import { GoogleGenAI } from "@google/genai";
 import { storage } from "./storage";
 import { scrapeWebsite, type ScrapedData } from "./web-scraper";
 import type { Category } from "@shared/schema";
@@ -580,26 +581,16 @@ async function step3_estimatePopularity(
     return score;
   }
 
-  onProgress?.({ step: "popularity", message: "Estimating tool popularity with Gemini..." });
+  onProgress?.({ step: "popularity", message: "Estimating tool popularity with Gemini + real-time search..." });
 
-  const geminiApiKey = process.env.GEMINI_API_KEY;
-  if (!geminiApiKey) {
-    console.error("GEMINI_API_KEY not set, skipping popularity estimation");
-    return 0;
-  }
+  const prompt = `Search the web and estimate the popularity of the AI/software tool "${toolName}" (${domain}).
 
-  const prompt = `Estimate the popularity of the AI/software tool "${toolName}" (${domain}).
-
-Consider these factors:
-- How well-known is this tool in the tech community?
-- How large is the user base likely to be?
-- How frequently is it mentioned in tech discussions, reviews, and social media?
-- Is it a niche tool or mainstream?
+Use real-time search to find: user counts, monthly visitors, download stats, social media mentions, or any popularity data.
 
 Return a JSON object with:
 {
   "score": <number between 0 and 5000>,
-  "reasoning": "brief explanation"
+  "reasoning": "brief explanation with real data found"
 }
 
 Scoring guide:
@@ -612,29 +603,34 @@ Scoring guide:
 The pricing type is: ${pricingType}
 Be realistic. Most tools score between 50-1000. Only truly mainstream tools with millions of active users score above 3000.
 
-Respond with valid JSON only.`;
+Respond with valid JSON only (no markdown, no code fences).`;
 
   try {
-    const geminiResponse = await callWithRetry(async () => {
-      const res = await fetch(
-        `https://generativelanguage.googleapis.com/v1/models/gemini-2.5-flash:generateContent?key=${geminiApiKey}`,
-        {
-          method: "POST",
-          headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({
-            contents: [{ parts: [{ text: prompt }] }],
-            generationConfig: { maxOutputTokens: 512, temperature: 0.2 },
-          }),
-        }
-      );
-      if (!res.ok) {
-        const errText = await res.text();
-        throw new Error(`Gemini API error ${res.status}: ${errText}`);
-      }
-      return res.json();
+    const ai = new GoogleGenAI({
+      apiKey: process.env.AI_INTEGRATIONS_GEMINI_API_KEY,
+      httpOptions: {
+        apiVersion: "",
+        baseUrl: process.env.AI_INTEGRATIONS_GEMINI_BASE_URL,
+      },
+    });
+
+    const response = await callWithRetry(async () => {
+      return ai.models.generateContent({
+        model: "gemini-2.5-flash",
+        contents: [{ role: "user", parts: [{ text: prompt }] }],
+        config: {
+          tools: [{ googleSearch: {} }],
+          maxOutputTokens: 2048,
+          temperature: 0.2,
+        },
+      });
     }, "popularity estimation");
 
-    const text: string = geminiResponse?.candidates?.[0]?.content?.parts?.[0]?.text ?? "";
+    const text: string = response.text ?? "";
+    const queries = (response.candidates?.[0] as { groundingMetadata?: { webSearchQueries?: string[] } })?.groundingMetadata?.webSearchQueries ?? [];
+    if (queries.length > 0) {
+      console.log(`[gemini-search] "${toolName}" queries:`, queries);
+    }
     const parsed = JSON.parse(stripCodeFences(text.trim()));
     return Math.max(0, Math.min(5000, Math.round(parsed.score || 0)));
   } catch (err) {
