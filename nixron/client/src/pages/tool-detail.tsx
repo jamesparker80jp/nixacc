@@ -1,7 +1,7 @@
-import { useMemo, useState, useCallback, useEffect, useRef } from "react";
+import React, { useMemo, useState, useCallback, useEffect, useRef } from "react";
 import { useQuery, useMutation } from "@tanstack/react-query";
 import { Link, useParams } from "wouter";
-import { ArrowUpCircle, ExternalLink, Check, ChevronRight, Users, GitCompareArrows, DollarSign, CheckCircle2, Pencil, Save, X, Plus, Trash2, BadgeCheck, Info } from "lucide-react";
+import { ArrowUpCircle, ExternalLink, Check, ChevronRight, Users, GitCompareArrows, DollarSign, CheckCircle2, Pencil, Save, X, Plus, Trash2, BadgeCheck, Info, MessageSquare, RefreshCw } from "lucide-react";
 import { useLocale, SUPPORTED_LOCALES, LOCALE_META } from "@/hooks/use-locale";
 import { getUIStrings } from "@/lib/ui-translations";
 import { Badge } from "@/components/ui/badge";
@@ -143,6 +143,116 @@ interface EditState {
   pricingDetails: string;
   features: string[];
   useCases: string[];
+}
+
+function renderRedditMarkdown(text: string): React.ReactNode[] {
+  const lines = text.split("\n");
+  const nodes: React.ReactNode[] = [];
+  let i = 0;
+  while (i < lines.length) {
+    const line = lines[i];
+    if (!line.trim()) { i++; continue; }
+    const boldHeading = line.match(/^\*\*(.+?)\*\*:?\s*(.*)$/);
+    if (boldHeading) {
+      nodes.push(<h3 key={i} className="text-sm font-semibold text-foreground mt-4 mb-1.5 first:mt-0">{boldHeading[1]}</h3>);
+      if (boldHeading[2]) nodes.push(<p key={`${i}-body`} className="text-sm text-muted-foreground leading-relaxed">{boldHeading[2]}</p>);
+      i++; continue;
+    }
+    if (line.trim().startsWith("- ") || line.trim().startsWith("* ")) {
+      const items: string[] = [];
+      while (i < lines.length && (lines[i].trim().startsWith("- ") || lines[i].trim().startsWith("* "))) {
+        items.push(lines[i].trim().replace(/^[-*]\s+/, ""));
+        i++;
+      }
+      nodes.push(
+        <ul key={`ul-${i}`} className="space-y-1.5 mb-2">
+          {items.map((item, j) => (
+            <li key={j} className="flex items-start gap-2 text-sm text-muted-foreground">
+              <span className="mt-1.5 w-1.5 h-1.5 rounded-full bg-orange-400/70 shrink-0" />
+              <span>{item}</span>
+            </li>
+          ))}
+        </ul>
+      );
+      continue;
+    }
+    nodes.push(<p key={i} className="text-sm text-muted-foreground leading-relaxed mb-2">{line}</p>);
+    i++;
+  }
+  return nodes;
+}
+
+function RedditInsightsSection({ tool, admin }: { tool: ToolWithCategory; admin: boolean }) {
+  const [insights, setInsights] = useState<string | null>((tool as any).redditInsights ?? null);
+  const [updatedAt, setUpdatedAt] = useState<string | null>((tool as any).redditInsightsUpdatedAt ?? null);
+
+  const refreshMutation = useMutation({
+    mutationFn: async () => {
+      const res = await apiRequest("POST", `/api/admin/tools/${tool.id}/reddit-insights`);
+      return res.json();
+    },
+    onSuccess: (data) => {
+      setInsights(data.redditInsights ?? null);
+      setUpdatedAt(data.redditInsightsUpdatedAt ?? null);
+    },
+  });
+
+  if (!insights && !admin) return null;
+
+  return (
+    <section className="mb-8" aria-label="Community insights from Reddit">
+      <h2 className="text-lg font-bold mb-3 flex items-center gap-2">
+        <MessageSquare className="w-5 h-5 text-orange-500" />
+        Community Insights
+        {admin && (
+          <button
+            onClick={() => refreshMutation.mutate()}
+            disabled={refreshMutation.isPending}
+            className="ml-auto flex items-center gap-1.5 text-xs font-medium text-muted-foreground hover:text-foreground transition-colors px-2.5 py-1 rounded-lg border border-border/60 bg-muted/30 hover:bg-muted/60 disabled:opacity-50"
+            title="Refresh Reddit insights"
+          >
+            <RefreshCw className={`w-3.5 h-3.5 ${refreshMutation.isPending ? "animate-spin" : ""}`} />
+            {refreshMutation.isPending ? "Searching Reddit..." : "Refresh"}
+          </button>
+        )}
+      </h2>
+
+      {refreshMutation.isError && (
+        <p className="text-xs text-red-500 mb-3">{(refreshMutation.error as Error)?.message || "Failed to fetch insights"}</p>
+      )}
+
+      {insights ? (
+        <div className="rounded-xl border border-orange-200/60 bg-orange-50/30 dark:border-orange-500/20 dark:bg-orange-500/5 p-4">
+          <div className="flex items-center gap-1.5 mb-3">
+            <svg className="w-4 h-4 text-orange-500" viewBox="0 0 20 20" fill="currentColor" aria-hidden="true">
+              <circle cx="10" cy="10" r="10" fill="#FF4500" />
+              <path d="M16.67 10a1.46 1.46 0 00-2.47-1 7.12 7.12 0 00-3.85-1.23l.65-3.07 2.13.45a1 1 0 101.07-1 1 1 0 00-.96.68l-2.38-.5a.27.27 0 00-.32.2l-.73 3.44a7.14 7.14 0 00-3.89 1.23 1.46 1.46 0 10-1.61 2.39 2.93 2.93 0 000 .44c0 2.24 2.61 4.06 5.83 4.06s5.83-1.82 5.83-4.06a2.93 2.93 0 000-.44 1.46 1.46 0 00.61-1.59zM7.5 11a1 1 0 111 1 1 1 0 01-1-1zm5.63 2.65a3.58 3.58 0 01-2.13.56 3.58 3.58 0 01-2.13-.56.27.27 0 01.38-.38 3.06 3.06 0 001.75.44 3.06 3.06 0 001.75-.44.27.27 0 01.38.38zm-.13-1.65a1 1 0 111-1 1 1 0 01-1 1z" fill="white"/>
+            </svg>
+            <span className="text-xs font-medium text-orange-600 dark:text-orange-400">From Reddit community discussions</span>
+            {updatedAt && (
+              <span className="text-xs text-muted-foreground ml-auto">
+                Updated {new Date(updatedAt).toLocaleDateString()}
+              </span>
+            )}
+          </div>
+          {renderRedditMarkdown(insights)}
+        </div>
+      ) : admin ? (
+        <div className="rounded-xl border border-dashed border-border/60 bg-muted/20 p-5 text-center">
+          <MessageSquare className="w-8 h-8 text-muted-foreground/40 mx-auto mb-2" />
+          <p className="text-sm text-muted-foreground mb-3">No community insights yet. Click Refresh to search Reddit for recent discussions.</p>
+          <button
+            onClick={() => refreshMutation.mutate()}
+            disabled={refreshMutation.isPending}
+            className="inline-flex items-center gap-2 px-4 py-2 rounded-lg bg-orange-500 hover:bg-orange-600 text-white text-sm font-medium transition-colors disabled:opacity-50"
+          >
+            <RefreshCw className={`w-4 h-4 ${refreshMutation.isPending ? "animate-spin" : ""}`} />
+            {refreshMutation.isPending ? "Searching Reddit..." : "Fetch Reddit Insights"}
+          </button>
+        </div>
+      ) : null}
+    </section>
+  );
 }
 
 export default function ToolDetail() {
@@ -649,6 +759,7 @@ export default function ToolDetail() {
             </section>
           )}
 
+          <RedditInsightsSection tool={tool} admin={admin} />
 
         </div>
 

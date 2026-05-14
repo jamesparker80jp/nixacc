@@ -1063,6 +1063,30 @@ Return ONLY valid JSON.`,
     }
   });
 
+  app.post("/api/admin/tools/:id/reddit-insights", async (req, res) => {
+    try {
+      const toolId = parseInt(req.params.id);
+      const tool = await storage.getToolById(toolId);
+      if (!tool) return res.status(404).json({ error: "Tool not found" });
+
+      const domain = tool.websiteUrl.replace(/^https?:\/\//, "").replace(/\/+$/, "");
+      const { stepReddit_researchCommunity } = await import("./ai-tool-generator");
+      const insights = await stepReddit_researchCommunity(tool.name, domain);
+
+      if (!insights) return res.status(422).json({ error: "No Reddit insights found for this tool" });
+
+      const updated = await storage.updateTool(toolId, {
+        redditInsights: insights,
+        redditInsightsUpdatedAt: new Date(),
+      });
+
+      res.json({ redditInsights: updated?.redditInsights, redditInsightsUpdatedAt: updated?.redditInsightsUpdatedAt });
+    } catch (err) {
+      console.error("Failed to refresh Reddit insights:", err);
+      res.status(500).json({ error: "Failed to refresh Reddit insights" });
+    }
+  });
+
   app.post("/api/admin/tools/bulk-publish", async (req, res) => {
     try {
       const { ids } = req.body;

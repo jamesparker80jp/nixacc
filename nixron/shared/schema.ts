@@ -44,6 +44,8 @@ export const tools = pgTable("tools", {
   specificCategories: text("specific_categories").array(),
 
   faq: text("faq"),
+  redditInsights: text("reddit_insights"),
+  redditInsightsUpdatedAt: timestamp("reddit_insights_updated_at"),
   lastVerified: timestamp("last_verified").default(sql`CURRENT_TIMESTAMP`),
   categoryId: integer("category_id").references(() => categories.id),
   status: text("status").notNull().default("launched"),

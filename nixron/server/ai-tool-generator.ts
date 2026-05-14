@@ -945,6 +945,81 @@ function normalizeGeneratedTags(generated: string[], existingTags: TagWithCount[
   return result;
 }
 
+export async function stepReddit_researchCommunity(
+  toolName: string,
+  domain: string,
+  onProgress?: (p: PipelineProgress) => void
+): Promise<string> {
+  onProgress?.({ step: "researching", message: "Searching Reddit for recent community discussions..." });
+
+  try {
+    const ai = new GoogleGenAI({
+      apiKey: process.env.AI_INTEGRATIONS_GEMINI_API_KEY,
+      httpOptions: {
+        apiVersion: "",
+        baseUrl: process.env.AI_INTEGRATIONS_GEMINI_BASE_URL,
+      },
+    });
+
+    const currentYear = new Date().getFullYear();
+    const prompt = `Search Reddit for recent discussions about "${toolName}" (${domain}) from ${currentYear - 1} to ${currentYear}. Focus on posts and comments from the last 12 months.
+
+Search specifically for:
+- Reddit threads about "${toolName}" in subreddits like r/artificial, r/ChatGPT, r/MachineLearning, r/productivity, r/SideProject, or any relevant niche subreddits
+- What real users say about it in comments and discussions
+- Common praise points and what users like most
+- Common complaints or limitations users mention
+- Typical use cases users describe
+- How users compare it to alternatives
+- Any recent changes, updates, or news users discuss
+
+Based on what you find from RECENT Reddit discussions (last 12 months only — ignore anything older), write a community insights summary with these sections:
+
+**What users are saying**: 2-3 sentences summarizing the general sentiment from recent Reddit discussions.
+
+**Commonly praised**: 3-4 bullet points of things users consistently like or praise. Each bullet: 1-2 sentences max.
+
+**Common concerns**: 2-3 bullet points of limitations or complaints users mention. Each bullet: 1-2 sentences max. If users have no significant concerns, skip this section.
+
+**Popular use cases from the community**: 3-4 bullet points of how real users describe using it. Each bullet: 1-2 sentences.
+
+RULES:
+- Only include information found in RECENT Reddit discussions (${currentYear - 1}–${currentYear}). Do not use older sources.
+- Do not copy verbatim quotes. Synthesize and paraphrase.
+- Do not fabricate discussions. If you cannot find recent Reddit content about this tool, say so clearly.
+- Write in plain English, not marketing language.
+- Do not use em dashes (—). Use commas or periods instead.
+
+Return the formatted text only. No intro, no "Based on Reddit" prefix.`;
+
+    const response = await callWithRetry(async () => {
+      return ai.models.generateContent({
+        model: "gemini-3.1-pro-preview",
+        contents: [{ role: "user", parts: [{ text: prompt }] }],
+        config: {
+          tools: [{ googleSearch: {} }],
+          maxOutputTokens: 2048,
+          temperature: 0.3,
+        },
+      });
+    }, "reddit insights");
+
+    const result = (response.text ?? "").trim();
+    const queries = (response.candidates?.[0] as { groundingMetadata?: { webSearchQueries?: string[] } })?.groundingMetadata?.webSearchQueries ?? [];
+    if (queries.length > 0) {
+      console.log(`[reddit] "${toolName}" search queries:`, queries);
+    }
+
+    if (result && result.length > 100) {
+      console.log(`[pipeline] Reddit insights generated for ${domain} (${result.length} chars)`);
+      return result;
+    }
+  } catch (err) {
+    console.error("Failed to research Reddit insights:", err);
+  }
+  return "";
+}
+
 export async function generateToolFromDomain(
   domain: string,
   existingCategories: Category[],
