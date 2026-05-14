@@ -616,7 +616,7 @@ Respond with valid JSON only (no markdown, no code fences).`;
 
     const response = await callWithRetry(async () => {
       return ai.models.generateContent({
-        model: "gemini-2.5-flash",
+        model: "gemini-3.1-pro-preview",
         contents: [{ role: "user", parts: [{ text: prompt }] }],
         config: {
           tools: [{ googleSearch: {} }],
