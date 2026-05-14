@@ -1047,16 +1047,33 @@ TOOL CONTEXT:
 - Key features: ${featureList}
 - Pricing: ${pricingDetails.slice(0, 200)}
 
-Generate exactly 5 FAQ entries that people genuinely search for about this tool. Cover: what it does, who it's for, pricing/free tier, how to get started, and one comparison or limitation question.
+Generate exactly 5 FAQ entries that cover angles NOT already addressed by the tool's description, feature list, or pricing info above.
 
-Return a JSON array in this exact format (minified, one line, no markdown):
-[{"q":"Question?","a":"2-3 sentence answer with specific details."},{"q":"...","a":"..."}]
+FOCUS EXCLUSIVELY on these unique topic areas:
+1. Integrations & compatibility — Does it have an API? Does it work with [popular tools like Slack, Zapier, Notion]? Is there a mobile app?
+2. Data privacy & security — Is data encrypted? Is it GDPR compliant? Can teams share an account safely?
+3. Practical limits & edge cases — What happens at usage limits? Does it work offline? Any content restrictions?
+4. How-to usage guidance — Specific actionable tips for getting the most out of the tool (not just "visit the website")
+5. Comparison with alternatives — How does it differ from the most common competitor in its category?
 
-RULES:
-- Questions must be natural, search-engine-style questions (e.g. "Is ChatGPT free to use?", "What can I use ChatGPT for?")
-- Answers: 2-3 sentences each, factual, specific, helpful — not vague or marketing-speak
-- Do NOT use em dashes, do NOT start answers with "Absolutely" or "Certainly"
-- Return ONLY the JSON array, nothing else`;
+STRICT RULES — violations will be rejected:
+- Do NOT ask about pricing, plans, or cost (already covered on the page)
+- Do NOT ask "What is [tool]?" or "What does [tool] do?" (already in the description)
+- Do NOT ask about core features already listed above
+- Do NOT ask "Who is [tool] for?" (already in use cases)
+- Questions must be natural search queries people actually type (e.g. "Does ChatGPT have an API?", "Is ChatGPT GDPR compliant?")
+- Answers: exactly 1-2 sentences, factual and specific — no vague or marketing language
+- Keep each answer under 40 words
+- Do NOT use em dashes, do NOT start answers with "Absolutely", "Certainly", or "Sure"
+
+Return a JSON array, one object per line, no extra text:
+[
+{"q":"Question?","a":"Answer."},
+{"q":"Question?","a":"Answer."},
+{"q":"Question?","a":"Answer."},
+{"q":"Question?","a":"Answer."},
+{"q":"Question?","a":"Answer."}
+]`;
 
     const response = await callWithRetry(async () => {
       return ai.models.generateContent({
@@ -1070,24 +1087,41 @@ RULES:
     }, "FAQ generation");
 
     const raw = (response.text ?? "").trim();
-    const start = raw.indexOf("[");
-    const end = raw.lastIndexOf("]");
-    if (start === -1 || end === -1 || end <= start) {
-      console.warn("[faq] No JSON array in response:", raw.slice(0, 200));
-      return [];
+
+    // Try full array parse first; if truncated, salvage complete objects line by line
+    let faqs: GeneratedFAQ[] = [];
+    const arrayStart = raw.indexOf("[");
+    const arrayEnd = raw.lastIndexOf("]");
+    if (arrayStart !== -1 && arrayEnd > arrayStart) {
+      try {
+        const parsed = JSON.parse(raw.slice(arrayStart, arrayEnd + 1));
+        if (Array.isArray(parsed)) {
+          faqs = parsed
+            .filter((item: unknown) => {
+              if (typeof item !== "object" || item === null) return false;
+              const { q, a } = item as Record<string, unknown>;
+              return typeof q === "string" && q.length > 5 && typeof a === "string" && a.length > 20;
+            })
+            .slice(0, 6)
+            .map((item: Record<string, unknown>) => ({ q: String(item.q).trim(), a: String(item.a).trim() }));
+        }
+      } catch { /* fall through to line-by-line */ }
     }
-    const parsed = JSON.parse(raw.slice(start, end + 1));
-    const faqs: GeneratedFAQ[] = parsed
-      .filter((item: unknown) => {
-        if (typeof item !== "object" || item === null) return false;
-        const { q, a } = item as Record<string, unknown>;
-        return typeof q === "string" && q.length > 5 && typeof a === "string" && a.length > 20;
-      })
-      .slice(0, 6)
-      .map((item: Record<string, unknown>) => ({
-        q: String(item.q).trim(),
-        a: String(item.a).trim(),
-      }));
+
+    // Line-by-line salvage for truncated responses
+    if (faqs.length === 0) {
+      const objPattern = /\{"q"\s*:\s*"([^"]+)"\s*,\s*"a"\s*:\s*"([^"]+)"\}/g;
+      let match;
+      while ((match = objPattern.exec(raw)) !== null && faqs.length < 6) {
+        if (match[1].length > 5 && match[2].length > 20) {
+          faqs.push({ q: match[1].trim(), a: match[2].trim() });
+        }
+      }
+    }
+
+    if (faqs.length === 0) {
+      console.warn("[faq] Could not parse any FAQ items from:", raw.slice(0, 300));
+    }
 
     console.log(`[pipeline] FAQ generated for ${domain}: ${faqs.length} entries`);
     return faqs;
