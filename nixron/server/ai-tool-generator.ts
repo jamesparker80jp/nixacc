@@ -947,6 +947,73 @@ function normalizeGeneratedTags(generated: string[], existingTags: TagWithCount[
   return result;
 }
 
+function parseProsConsFromNotes(notes: string): { pros: string[]; cons: string[] } {
+  const lines = notes.split("\n").map(l => l.trim()).filter(Boolean);
+
+  const pros: string[] = [];
+  const cons: string[] = [];
+  let section: "pros" | "cons" | null = null;
+
+  for (const line of lines) {
+    // Detect section: **PROS...** or **CONS...** style headers (Gemini's typical format)
+    // Also plain text headers like "PROS:" or "Cons:"
+    const stripped = line.replace(/\*\*/g, "").replace(/[_#]/g, "").trim();
+    const upper = stripped.toUpperCase();
+
+    if (/^PROS?\b/.test(upper) && !/\bCONS?\b/.test(upper)) {
+      section = "pros"; continue;
+    }
+    if (/^CONS?\b/.test(upper) || /^DISADVANTAGE|^DOWNSIDE|^WEAKNESS|^LIMITATION|^DRAWBACK/i.test(upper)) {
+      section = "cons"; continue;
+    }
+    if (/^WHAT USERS? (LIKE|LOVE|PRAISE)/i.test(upper)) { section = "pros"; continue; }
+    if (/^WHAT USERS? (DISLIKE|COMPLAIN|HATE|CRITICIZE)/i.test(upper)) { section = "cons"; continue; }
+
+    if (!section) continue;
+
+    // Match bullet lines: *, -, •, numbered, or indented
+    const bulletMatch = line.match(/^(?:\*{1,3}|-|•|\d+[.)]) +(.+)/);
+    if (!bulletMatch) continue;
+
+    let content = bulletMatch[1].trim();
+
+    // Gemini often uses "**Bold Label:** long description" — extract the label as the short phrase
+    const boldLabelMatch = content.match(/^\*{1,2}([^*:]{3,50})[:*]\*{0,2}[:.]?\s*(.+)?/);
+    let item: string;
+    if (boldLabelMatch) {
+      const label = boldLabelMatch[1].trim().replace(/\*+/g, "");
+      const desc = (boldLabelMatch[2] ?? "").trim();
+      // Use label if it's descriptive enough (3+ words or > 15 chars), otherwise use first clause of desc
+      if (label.split(/\s+/).length >= 2 && label.length >= 10) {
+        item = label;
+      } else if (desc) {
+        // Take first meaningful clause from description
+        const clause = desc.match(/^([^.;:!?]{10,65})[.;:!?]/);
+        item = clause ? clause[1].trim() : desc.slice(0, 65).trim();
+      } else {
+        item = label;
+      }
+    } else {
+      // Plain bullet: take first clause
+      content = content.replace(/\s*\[\d+\]/g, "").trim();
+      const clause = content.match(/^([^.;:!?]{10,70})[.;:!?]/);
+      item = clause ? clause[1].trim() : content.slice(0, 70).trim();
+    }
+
+    // Strip residual markdown and citations
+    item = item.replace(/\*+/g, "").replace(/\s*\[\d+\]/g, "").trim();
+    if (item.length < 8 || item.length > 100) continue;
+    if (item.split(/\s+/).length < 3) continue;
+    // Drop items that appear truncated (no vowel ending or ends mid-word)
+    if (/[a-z]{4,}$/.test(item) && !/[aeiousy.,!?]$/.test(item)) continue;
+
+    if (section === "pros" && pros.length < 5) pros.push(item);
+    if (section === "cons" && cons.length < 4) cons.push(item);
+  }
+
+  return { pros, cons };
+}
+
 export async function stepCommunity_generateProsCons(
   toolName: string,
   domain: string,
@@ -964,60 +1031,49 @@ export async function stepCommunity_generateProsCons(
     });
 
     const currentYear = new Date().getFullYear();
-    const prompt = `Search Reddit, Product Hunt, Hacker News, G2, Capterra, and tech forums for real user feedback about "${toolName}" (${domain}). Focus on reviews and discussions from ${currentYear - 1}–${currentYear}.
 
-Based on what actual users say, generate a balanced pros and cons list.
+    // Search for real user feedback and output a simple short-phrase list
+    const searchPrompt = `Search Reddit, Product Hunt, Hacker News, G2, Capterra, and tech forums for real user reviews of "${toolName}" (${domain}) from ${currentYear - 1}–${currentYear}.
 
-Return valid JSON only in this exact format:
-{
-  "pros": [
-    "Short specific pro, 5-10 words",
-    "Short specific pro, 5-10 words",
-    "Short specific pro, 5-10 words",
-    "Short specific pro, 5-10 words"
-  ],
-  "cons": [
-    "Short specific con, 5-10 words",
-    "Short specific con, 5-10 words",
-    "Short specific con, 5-10 words"
-  ]
-}
+Based on what users actually say, write a pros and cons list using SHORT PHRASES ONLY (5-10 words each). Use this exact format:
 
-RULES:
-- 3-5 pros and 2-4 cons
-- Each item is a short phrase (5-10 words), NOT a full sentence
-- Base pros/cons on real user feedback found via search, not marketing copy
-- Pros: concrete benefits users actually mention (speed, accuracy, value, ease of use, specific features)
-- Cons: real limitations users complain about (pricing, missing features, learning curve, performance issues)
-- Do NOT use em dashes (—)
-- Do NOT say "users say" or "reportedly" — just state the fact
-- If the tool is very new/unknown and no user feedback exists, generate reasonable pros/cons based on the product itself
-- Return ONLY the JSON object, no markdown, no code fences`;
+PROS:
+- [short phrase]
+- [short phrase]
+- [short phrase]
+- [short phrase]
 
-    const response = await callWithRetry(async () => {
+CONS:
+- [short phrase]
+- [short phrase]
+- [short phrase]
+
+Rules:
+- 3-5 pros, 2-4 cons
+- Each line is 5-10 words, a direct factual phrase
+- No full sentences, no "users say", no em dashes
+- Base on real feedback found, not marketing copy`;
+
+    const searchResponse = await callWithRetry(async () => {
       return ai.models.generateContent({
         model: "gemini-3.1-pro-preview",
-        contents: [{ role: "user", parts: [{ text: prompt }] }],
+        contents: [{ role: "user", parts: [{ text: searchPrompt }] }],
         config: {
           tools: [{ googleSearch: {} }],
-          maxOutputTokens: 1024,
+          maxOutputTokens: 2048,
           temperature: 0.3,
         },
       });
-    }, "pros/cons research");
+    }, "pros/cons search");
 
-    const raw = (response.text ?? "").trim();
-    // Gemini with Search grounding often wraps JSON in prose — extract the outermost { … }
-    const start = raw.indexOf("{");
-    const end = raw.lastIndexOf("}");
-    if (start === -1 || end === -1 || end <= start) {
-      console.warn("[pros/cons] No JSON object found in Gemini response:", raw.slice(0, 200));
+    const researchNotes = (searchResponse.text ?? "").trim();
+    if (!researchNotes) {
+      console.warn("[pros/cons] Empty search response for", domain);
       return { pros: [], cons: [] };
     }
-    const jsonStr = raw.slice(start, end + 1);
-    const parsed = JSON.parse(jsonStr);
-    const pros = Array.isArray(parsed.pros) ? parsed.pros.map(String).filter(Boolean).slice(0, 5) : [];
-    const cons = Array.isArray(parsed.cons) ? parsed.cons.map(String).filter(Boolean).slice(0, 4) : [];
+
+    // Parse the simple PROS/CONS list directly
+    const { pros, cons } = parseProsConsFromNotes(researchNotes);
 
     console.log(`[pipeline] Pros/cons for ${domain}: ${pros.length} pros, ${cons.length} cons`);
     return { pros, cons };
