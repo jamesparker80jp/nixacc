@@ -307,32 +307,38 @@ async function step2b_fixMissingPrices(
 ): Promise<string> {
   console.warn(`[validator] pricingDetails has forbidden phrases, running second-pass fix for ${toolName}`);
   try {
-    const response = await callWithRetry(() => getAnthropic().messages.create({
-      model: "claude-sonnet-4-6",
-      max_tokens: 512,
-      messages: [
-        {
-          role: "user",
-          content: `You generated this pricingDetails for "${toolName}" (${domain}):
+    const ai = new GoogleGenAI({
+      apiKey: process.env.AI_INTEGRATIONS_GEMINI_API_KEY,
+      httpOptions: {
+        apiVersion: "",
+        baseUrl: process.env.AI_INTEGRATIONS_GEMINI_BASE_URL,
+      },
+    });
+
+    const prompt = `You generated this pricingDetails for "${toolName}" (${domain}):
 
 "${badPricingDetails}"
 
 This is wrong. Phrases like "pricing not listed", "not listed", "pricing shown on site", "available monthly" are FORBIDDEN.
 
-Rewrite pricingDetails using REAL dollar amounts from your knowledge of this product.
+Search the web for current pricing and rewrite pricingDetails using REAL dollar amounts.
 ${PRICING_DETAILS_RULES}
 
-Return ONLY the corrected pricingDetails string. No JSON, no explanation.`,
-        },
-      ],
-    }), "pricing fix");
+Return ONLY the corrected pricingDetails string. No JSON, no explanation.`;
 
-    if (tokenAccumulator && response.usage) {
-      tokenAccumulator.promptTokens += response.usage.input_tokens;
-      tokenAccumulator.completionTokens += response.usage.output_tokens;
-    }
-    const textBlock = response.content.find((b: { type: string }) => b.type === "text");
-    const fixed = textBlock && textBlock.type === "text" ? (textBlock as { type: "text"; text: string }).text.trim() : "";
+    const response = await callWithRetry(async () => {
+      return ai.models.generateContent({
+        model: "gemini-3.1-pro-preview",
+        contents: [{ role: "user", parts: [{ text: prompt }] }],
+        config: {
+          tools: [{ googleSearch: {} }],
+          maxOutputTokens: 512,
+          temperature: 0.2,
+        },
+      });
+    }, "pricing fix");
+
+    const fixed = (response.text ?? "").trim();
     if (fixed && fixed.length > 5) {
       console.log(`[validator] Fixed pricingDetails: "${fixed.slice(0, 120)}"`);
       return fixed;
@@ -536,23 +542,29 @@ ${pricingResearch}
 
 Generate a complete tool profile for ${cleanDomain}. Return valid JSON only.`;
 
-  const response = await callWithRetry(() => getAnthropic().messages.create({
-    model: "claude-sonnet-4-6",
-    max_tokens: 4096,
-    temperature: 1.0,
-    system: systemPrompt,
-    messages: [
-      { role: "user", content: userPrompt },
-    ],
-  }), "content generation");
+  const ai = new GoogleGenAI({
+    apiKey: process.env.AI_INTEGRATIONS_GEMINI_API_KEY,
+    httpOptions: {
+      apiVersion: "",
+      baseUrl: process.env.AI_INTEGRATIONS_GEMINI_BASE_URL,
+    },
+  });
 
-  const textBlock = response.content.find((b: { type: string }) => b.type === "text");
-  const content = textBlock && textBlock.type === "text" ? (textBlock as { type: "text"; text: string }).text.trim() : null;
-  if (!content) throw new Error("No response from Claude");
-  if (tokenAccumulator && response.usage) {
-    tokenAccumulator.promptTokens += response.usage.input_tokens;
-    tokenAccumulator.completionTokens += response.usage.output_tokens;
-  }
+  const response = await callWithRetry(async () => {
+    return ai.models.generateContent({
+      model: "gemini-3.1-pro-preview",
+      contents: [{ role: "user", parts: [{ text: userPrompt }] }],
+      config: {
+        systemInstruction: systemPrompt,
+        tools: [{ googleSearch: {} }],
+        maxOutputTokens: 4096,
+        temperature: 1.0,
+      },
+    });
+  }, "content generation");
+
+  const content = (response.text ?? "").trim();
+  if (!content) throw new Error("No response from Gemini");
 
   const parsed = JSON.parse(stripCodeFences(content));
 
