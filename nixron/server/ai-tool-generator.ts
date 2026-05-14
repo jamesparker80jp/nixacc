@@ -98,6 +98,8 @@ export interface GeneratedToolData {
   pricingDetails: string;
   hasFreeTrialOption: boolean;
   features: string[];
+  pros: string[];
+  cons: string[];
   useCases: string[];
   specificCategories: string[];
 
@@ -945,6 +947,80 @@ function normalizeGeneratedTags(generated: string[], existingTags: TagWithCount[
   return result;
 }
 
+export async function stepCommunity_generateProsCons(
+  toolName: string,
+  domain: string,
+  onProgress?: (p: PipelineProgress) => void
+): Promise<{ pros: string[]; cons: string[] }> {
+  onProgress?.({ step: "researching", message: "Researching user feedback from Reddit and forums..." });
+
+  try {
+    const ai = new GoogleGenAI({
+      apiKey: process.env.AI_INTEGRATIONS_GEMINI_API_KEY,
+      httpOptions: {
+        apiVersion: "",
+        baseUrl: process.env.AI_INTEGRATIONS_GEMINI_BASE_URL,
+      },
+    });
+
+    const currentYear = new Date().getFullYear();
+    const prompt = `Search Reddit, Product Hunt, Hacker News, G2, Capterra, and tech forums for real user feedback about "${toolName}" (${domain}). Focus on reviews and discussions from ${currentYear - 1}–${currentYear}.
+
+Based on what actual users say, generate a balanced pros and cons list.
+
+Return valid JSON only in this exact format:
+{
+  "pros": [
+    "Short specific pro, 5-10 words",
+    "Short specific pro, 5-10 words",
+    "Short specific pro, 5-10 words",
+    "Short specific pro, 5-10 words"
+  ],
+  "cons": [
+    "Short specific con, 5-10 words",
+    "Short specific con, 5-10 words",
+    "Short specific con, 5-10 words"
+  ]
+}
+
+RULES:
+- 3-5 pros and 2-4 cons
+- Each item is a short phrase (5-10 words), NOT a full sentence
+- Base pros/cons on real user feedback found via search, not marketing copy
+- Pros: concrete benefits users actually mention (speed, accuracy, value, ease of use, specific features)
+- Cons: real limitations users complain about (pricing, missing features, learning curve, performance issues)
+- Do NOT use em dashes (—)
+- Do NOT say "users say" or "reportedly" — just state the fact
+- If the tool is very new/unknown and no user feedback exists, generate reasonable pros/cons based on the product itself
+- Return ONLY the JSON object, no markdown, no code fences`;
+
+    const response = await callWithRetry(async () => {
+      return ai.models.generateContent({
+        model: "gemini-3.1-pro-preview",
+        contents: [{ role: "user", parts: [{ text: prompt }] }],
+        config: {
+          tools: [{ googleSearch: {} }],
+          maxOutputTokens: 1024,
+          temperature: 0.3,
+        },
+      });
+    }, "pros/cons research");
+
+    const text = (response.text ?? "").trim();
+    const parsed = JSON.parse(stripCodeFences(text));
+    const pros = Array.isArray(parsed.pros) ? parsed.pros.map(String).filter(Boolean).slice(0, 5) : [];
+    const cons = Array.isArray(parsed.cons) ? parsed.cons.map(String).filter(Boolean).slice(0, 4) : [];
+
+    if (pros.length > 0 || cons.length > 0) {
+      console.log(`[pipeline] Pros/cons generated for ${domain}: ${pros.length} pros, ${cons.length} cons`);
+      return { pros, cons };
+    }
+  } catch (err) {
+    console.error("Failed to generate pros/cons:", err);
+  }
+  return { pros: [], cons: [] };
+}
+
 export async function stepReddit_researchCommunity(
   toolName: string,
   domain: string,
@@ -1089,6 +1165,8 @@ export async function generateToolFromDomain(
     toolVolume
   );
 
+  const { pros, cons } = await stepCommunity_generateProsCons(toolName, cleanDomain, onProgress);
+
   onProgress?.({ step: "done", message: "Tool data generated successfully." });
 
   const slug = buildSlug(toolName);
@@ -1123,6 +1201,8 @@ export async function generateToolFromDomain(
     pricingDetails: String(parsed.pricingDetails || ""),
     hasFreeTrialOption: !!parsed.hasFreeTrialOption,
     features: Array.isArray(parsed.features) ? parsed.features.map(String) : [],
+    pros,
+    cons,
     useCases: Array.isArray(parsed.useCases) ? parsed.useCases.map(String) : [],
     specificCategories: sortedTags,
 
@@ -1214,6 +1294,8 @@ export async function generateToolFromRawContent(
     toolName, cleanDomain, String(parsed.pricingType || "freemium"), tokens, onProgress, toolVolume
   );
 
+  const { pros: rawPros, cons: rawCons } = await stepCommunity_generateProsCons(toolName, cleanDomain, onProgress);
+
   onProgress?.({ step: "done", message: "Tool data generated from raw content." });
 
   const slug = buildSlug(toolName);
@@ -1240,6 +1322,8 @@ export async function generateToolFromRawContent(
     pricingDetails: String(parsed.pricingDetails || ""),
     hasFreeTrialOption: !!parsed.hasFreeTrialOption,
     features: Array.isArray(parsed.features) ? parsed.features.map(String) : [],
+    pros: rawPros,
+    cons: rawCons,
     useCases: Array.isArray(parsed.useCases) ? parsed.useCases.map(String) : [],
     specificCategories: sortedTags,
     categorySlug,
