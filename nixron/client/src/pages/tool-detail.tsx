@@ -723,7 +723,7 @@ export default function ToolDetail() {
                     />
                   ) : (
                     <ul className="space-y-1.5" data-testid="text-pricing-details">
-                      {(tool.pricingDetails!.match(/[^.!?]*[.!?]+(?:\s|$)|[^.!?]+$/g) || [tool.pricingDetails!]).map(s => s.trim()).filter(Boolean).map((sentence, i) => (
+                      {tool.pricingDetails!.split(/\.\s+/).map(s => s.trim()).filter(Boolean).map((sentence, i) => (
                         <li key={i} className="text-sm text-muted-foreground leading-relaxed flex items-start gap-2">
                           <span className="mt-1.5 w-1.5 h-1.5 rounded-full bg-muted-foreground/40 shrink-0" />
                           <span>{sentence}</span>
