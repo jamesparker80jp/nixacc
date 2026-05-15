@@ -71,7 +71,7 @@ interface GeneratedToolData {
   tokenUsage?: TokenUsage;
 }
 
-type PipelineStep = "scraping" | "extracting" | "researching" | "generating" | "popularity" | "done" | "error";
+type PipelineStep = "scraping" | "extracting" | "researching" | "generating" | "popularity" | "translating" | "done" | "error";
 
 interface PipelineProgress {
   step: PipelineStep;
@@ -84,11 +84,12 @@ const STEP_CONFIG: Record<PipelineStep, { icon: typeof Globe; label: string }> =
   researching: { icon: Globe, label: "Researching Details" },
   generating: { icon: Brain, label: "AI Generating Data" },
   popularity: { icon: Star, label: "Estimating Popularity" },
+  translating: { icon: Globe, label: "Translating" },
   done: { icon: Check, label: "Complete" },
   error: { icon: X, label: "Error" },
 };
 
-const PIPELINE_STEPS: PipelineStep[] = ["scraping", "extracting", "researching", "generating", "popularity", "done"];
+const PIPELINE_STEPS: PipelineStep[] = ["scraping", "extracting", "researching", "generating", "popularity", "translating", "done"];
 
 function PipelineProgressBar({ currentStep }: { currentStep: PipelineStep }) {
   const currentIndex = PIPELINE_STEPS.indexOf(currentStep);
@@ -257,6 +258,7 @@ function ExistingToolRow({
   isDeleting,
   onRegenerate,
   isRegenerating,
+  regenStep,
   tokenUsage,
   allCategories,
   allTags,
@@ -268,6 +270,7 @@ function ExistingToolRow({
   isDeleting: boolean;
   onRegenerate: () => void;
   isRegenerating: boolean;
+  regenStep?: PipelineStep | null;
   tokenUsage?: TokenUsage;
   allCategories: Category[];
   allTags: { name: string; slug: string; count: number }[];
@@ -1350,6 +1353,12 @@ function ExistingToolRow({
         </div>
       </div>
 
+      {isRegenerating && regenStep && (
+        <div className="mt-2 rounded-lg border border-blue-500/20 bg-blue-500/5 px-3 py-2">
+          <PipelineProgressBar currentStep={regenStep} />
+        </div>
+      )}
+
       {pasteMode && (
         <div
           ref={pasteZoneRef}
@@ -2227,6 +2236,7 @@ export default function AdminToolsPage() {
                       isDeleting={deletingId === tool.id}
                       onRegenerate={() => handleRegenerate(tool.id)}
                       isRegenerating={regeneratingId === tool.id}
+                      regenStep={regeneratingId === tool.id ? regenStep : null}
                       tokenUsage={generationTokenMap[tool.slug]}
                       allCategories={categories ?? []}
                       allTags={allTags ?? []}
