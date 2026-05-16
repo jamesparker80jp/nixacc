@@ -1072,13 +1072,14 @@ STRICT RULES — violations will be rejected:
 - Do NOT use em dashes, do NOT start answers with "Absolutely", "Certainly", or "Sure"
 - Do NOT invent answers — if you are unsure about something, skip that question
 
-Return a JSON array, one object per line, no extra text:
+Return a JSON array of 5 or 6 items, one object per line, no extra text:
 [
 {"q":"Question?","a":"Answer in 2-4 sentences."},
 {"q":"Question?","a":"Answer in 2-4 sentences."},
 {"q":"Question?","a":"Answer in 2-4 sentences."},
 {"q":"Question?","a":"Answer in 2-4 sentences."},
-{"q":"Question?","a":"Answer in 2-4 sentences."}
+{"q":"Question?","a":"Answer in 2-4 sentences."},
+{"q":"Question?","a":"Answer in 2-4 sentences. (optional 6th if a strong question was found)"}
 ]`;
 
     const response = await callWithRetry(async () => {
