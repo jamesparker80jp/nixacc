@@ -9,7 +9,7 @@ import {
   Trash2, Globe, Loader2, Check, X, ChevronDown, ChevronUp,
   ExternalLink, Save, Sparkles, List, Camera, Brain,
   Search, Zap, Star, ImagePlus, ImageOff, Languages, Plus, RefreshCw, Hammer,
-  Send, Clock, XCircle, Download, ArrowUpCircle, CheckCircle2, BadgeCheck,
+  Send, Clock, XCircle, Download, ArrowUpCircle, CheckCircle2, BadgeCheck, MessageSquarePlus,
 } from "lucide-react";
 import {
   AlertDialog,
@@ -574,6 +574,10 @@ function ExistingToolRow({
   const [makeContent, setMakeContent] = useState("");
   const [isMaking, setIsMaking] = useState(false);
   const [makeProgress, setMakeProgress] = useState<PipelineProgress | null>(null);
+  const [faqMode, setFaqMode] = useState(false);
+  const [faqText, setFaqText] = useState("");
+  const [isGeneratingFaq, setIsGeneratingFaq] = useState(false);
+  const [faqResult, setFaqResult] = useState<{ count: number } | null>(null);
   const [scheduleMode, setScheduleMode] = useState(false);
   const [scheduleDate, setScheduleDate] = useState("");
   const [scheduleTime, setScheduleTime] = useState("");
@@ -691,6 +695,46 @@ function ExistingToolRow({
       toast({ title: "Upload failed", description: err instanceof Error ? err.message : "Unknown error", variant: "destructive" });
     } finally {
       setIsUploading(false);
+    }
+  };
+
+  const handleGenerateFaq = async () => {
+    if (!faqText.trim()) {
+      toast({ title: "No questions", description: "Paste at least one question.", variant: "destructive" });
+      return;
+    }
+    setIsGeneratingFaq(true);
+    setFaqResult(null);
+    try {
+      const res = await fetch(`/api/admin/tools/${tool.id}/generate-faq`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ rawText: faqText.trim() }),
+      });
+      const data = await res.json();
+      if (!res.ok) throw new Error(data.error || `Server error ${res.status}`);
+      setFaqResult({ count: data.count });
+      setFaqText("");
+      queryClient.invalidateQueries({ queryKey: ["/api/tools"] });
+      queryClient.invalidateQueries({ queryKey: ["/api/tools", "admin"] });
+      toast({ title: "FAQ generated", description: `${data.count} question${data.count === 1 ? "" : "s"} answered and saved.` });
+    } catch (err) {
+      toast({ title: "FAQ generation failed", description: err instanceof Error ? err.message : "Unknown error", variant: "destructive" });
+    } finally {
+      setIsGeneratingFaq(false);
+    }
+  };
+
+  const handleClearFaq = async () => {
+    try {
+      const res = await fetch(`/api/admin/tools/${tool.id}/faq`, { method: "DELETE" });
+      if (!res.ok) throw new Error("Delete failed");
+      setFaqResult(null);
+      queryClient.invalidateQueries({ queryKey: ["/api/tools"] });
+      queryClient.invalidateQueries({ queryKey: ["/api/tools", "admin"] });
+      toast({ title: "FAQ cleared" });
+    } catch {
+      toast({ title: "Failed to clear FAQ", variant: "destructive" });
     }
   };
 
@@ -1332,6 +1376,16 @@ function ExistingToolRow({
           <Button
             variant="ghost"
             size="sm"
+            className={`h-7 w-7 p-0 ${tool.faq ? "text-violet-500 hover:text-violet-600 hover:bg-violet-50 dark:hover:bg-violet-500/10" : "text-muted-foreground hover:text-violet-500 hover:bg-violet-50 dark:hover:bg-violet-500/10"}`}
+            onClick={() => { setFaqMode((v) => !v); setFaqResult(null); }}
+            title={tool.faq ? "FAQ exists — click to regenerate" : "Generate FAQ from your questions"}
+            data-testid={`button-faq-${tool.slug}`}
+          >
+            <MessageSquarePlus className="w-3.5 h-3.5" />
+          </Button>
+          <Button
+            variant="ghost"
+            size="sm"
             className="h-7 w-7 p-0 text-blue-500 hover:text-blue-600 hover:bg-blue-50 dark:hover:bg-blue-500/10"
             onClick={onRegenerate}
             disabled={isRegenerating || isDeleting}
@@ -1383,6 +1437,72 @@ function ExistingToolRow({
                 Cancel
               </button>
             </div>
+          )}
+        </div>
+      )}
+
+      {faqMode && (
+        <div className="mt-2 rounded-lg border border-violet-300 dark:border-violet-500/40 bg-violet-50 dark:bg-violet-500/5 p-3 space-y-2" data-testid={`faq-zone-${tool.slug}`}>
+          <div className="flex items-center justify-between gap-2">
+            <div className="flex items-center gap-2">
+              <MessageSquarePlus className="w-4 h-4 text-violet-500" />
+              <span className="text-sm font-medium">Generate FAQ Answers</span>
+            </div>
+            {tool.faq && (
+              <button
+                onClick={handleClearFaq}
+                className="text-xs text-muted-foreground hover:text-red-500 transition-colors"
+                data-testid={`button-clear-faq-${tool.slug}`}
+              >
+                Clear existing FAQ
+              </button>
+            )}
+          </div>
+          {faqResult ? (
+            <div className="flex items-center gap-2 py-1">
+              <CheckCircle2 className="w-4 h-4 text-green-500 flex-shrink-0" />
+              <span className="text-sm text-green-700 dark:text-green-400">
+                Done — {faqResult.count} question{faqResult.count === 1 ? "" : "s"} answered and saved.
+              </span>
+              <button
+                onClick={() => { setFaqMode(false); setFaqResult(null); }}
+                className="ml-auto text-xs text-muted-foreground underline"
+              >
+                Close
+              </button>
+            </div>
+          ) : (
+            <>
+              <p className="text-xs text-muted-foreground">Paste questions from Ahrefs, SEMrush, or any keyword tool — one per line. Numbers, bullets, and dashes are stripped automatically.</p>
+              <textarea
+                className="w-full text-sm border border-border rounded-md px-2 py-2 bg-background focus:outline-none focus:ring-1 focus:ring-violet-400 resize-none"
+                rows={6}
+                placeholder={"How does Notion AI compare to ChatGPT?\nIs Notion AI free to use?\nDoes Notion AI support multiple languages?\nHow to use Notion AI for writing?"}
+                value={faqText}
+                onChange={(e) => setFaqText(e.target.value)}
+                disabled={isGeneratingFaq}
+                data-testid={`textarea-faq-${tool.slug}`}
+              />
+              <div className="flex items-center gap-2">
+                <Button
+                  size="sm"
+                  className="h-7 bg-violet-600 hover:bg-violet-700 text-white text-xs gap-1"
+                  onClick={handleGenerateFaq}
+                  disabled={isGeneratingFaq || !faqText.trim()}
+                  data-testid={`button-generate-faq-${tool.slug}`}
+                >
+                  {isGeneratingFaq ? <Loader2 className="w-3 h-3 animate-spin" /> : <MessageSquarePlus className="w-3 h-3" />}
+                  {isGeneratingFaq ? "Generating answers…" : "Generate Answers"}
+                </Button>
+                <button
+                  onClick={() => { setFaqMode(false); setFaqText(""); setFaqResult(null); }}
+                  className="text-xs text-muted-foreground underline"
+                  disabled={isGeneratingFaq}
+                >
+                  Cancel
+                </button>
+              </div>
+            </>
           )}
         </div>
       )}

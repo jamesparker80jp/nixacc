@@ -1128,6 +1128,101 @@ OUTPUT: Return ONLY the JSON array, no text before or after:
   return [];
 }
 
+export async function stepFAQ_fromQuestions(
+  toolName: string,
+  domain: string,
+  description: string,
+  questions: string[]
+): Promise<GeneratedFAQ[]> {
+  if (questions.length === 0) return [];
+
+  try {
+    const ai = new GoogleGenAI({
+      apiKey: process.env.AI_INTEGRATIONS_GEMINI_API_KEY,
+      httpOptions: {
+        apiVersion: "",
+        baseUrl: process.env.AI_INTEGRATIONS_GEMINI_BASE_URL,
+      },
+    });
+
+    const qList = questions.map((q, i) => `${i + 1}. ${q}`).join("\n");
+
+    const prompt = `Use Google Search to research ${toolName} (${domain}) and write accurate, factual answers to the following questions. These questions come from real keyword research data so they have genuine search volume.
+
+Tool context:
+- Name: ${toolName}
+- Website: ${domain}
+- Description: ${description.slice(0, 400)}
+
+Questions to answer:
+${qList}
+
+ANSWER FORMAT per question:
+- Sentence 1: direct, standalone answer (featured-snippet style — someone should be able to read just this sentence and get the answer)
+- Sentences 2-3: supporting context, specifics, or useful follow-up detail
+- Plain language, no em dashes, no "Absolutely"/"Certainly"/"Sure", no "Great question"
+
+OUTPUT: Return ONLY a JSON array with one object per question in the same order, no text before or after:
+[{"q":"<exact question text>","a":"<your answer>"},...]`;
+
+    const response = await callWithRetry(async () => {
+      return ai.models.generateContent({
+        model: "gemini-3.1-pro-preview",
+        contents: [{ role: "user", parts: [{ text: prompt }] }],
+        config: {
+          tools: [{ googleSearch: {} }],
+          maxOutputTokens: 4096,
+          temperature: 0.3,
+        },
+      });
+    }, "FAQ from questions");
+
+    const raw = (response.text ?? "").trim();
+
+    let faqs: GeneratedFAQ[] = [];
+    const arrayStart = raw.indexOf("[");
+    const arrayEnd = raw.lastIndexOf("]");
+    if (arrayStart !== -1 && arrayEnd > arrayStart) {
+      try {
+        const parsed = JSON.parse(raw.slice(arrayStart, arrayEnd + 1));
+        if (Array.isArray(parsed)) {
+          faqs = parsed
+            .filter((item: unknown) => {
+              if (typeof item !== "object" || item === null) return false;
+              const { q, a } = item as Record<string, unknown>;
+              return typeof q === "string" && q.length > 5 && typeof a === "string" && a.length > 20;
+            })
+            .map((item: Record<string, unknown>) => ({ q: String(item.q).trim(), a: String(item.a).trim() }));
+        }
+      } catch { /* fall through to line-by-line */ }
+    }
+
+    if (faqs.length === 0) {
+      const objPattern = /\{"q"\s*:\s*"([^"]+)"\s*,\s*"a"\s*:\s*"([^"]+)"\}/g;
+      let match;
+      while ((match = objPattern.exec(raw)) !== null) {
+        if (match[1].length > 5 && match[2].length > 20) {
+          faqs.push({ q: match[1].trim(), a: match[2].trim() });
+        }
+      }
+    }
+
+    const seenQuestions = new Set<string>();
+    faqs = faqs.filter(f => {
+      const key = f.q.toLowerCase().trim();
+      if (seenQuestions.has(key)) return false;
+      seenQuestions.add(key);
+      return true;
+    });
+
+    console.log(`[pipeline] FAQ from questions for ${domain}: ${faqs.length}/${questions.length} answered`);
+    return faqs;
+  } catch (err) {
+    console.error("Failed to generate FAQ from questions:", err);
+  }
+  return [];
+}
+
 export async function stepCommunity_generateProsCons(
   toolName: string,
   domain: string,
@@ -1343,14 +1438,6 @@ export async function generateToolFromDomain(
 
   const { pros, cons } = await stepCommunity_generateProsCons(toolName, cleanDomain, onProgress);
 
-  const faq = await stepFAQ_generate(
-    toolName, cleanDomain,
-    String(parsed.description || ""),
-    Array.isArray(parsed.features) ? parsed.features.map(String) : [],
-    String(parsed.pricingDetails || ""),
-    onProgress
-  );
-
   onProgress?.({ step: "done", message: "Tool data generated successfully." });
 
   const slug = buildSlug(toolName);
@@ -1387,7 +1474,7 @@ export async function generateToolFromDomain(
     features: Array.isArray(parsed.features) ? parsed.features.map(String) : [],
     pros,
     cons,
-    faq,
+    faq: [],
     useCases: Array.isArray(parsed.useCases) ? parsed.useCases.map(String) : [],
     specificCategories: sortedTags,
 
@@ -1481,14 +1568,6 @@ export async function generateToolFromRawContent(
 
   const { pros: rawPros, cons: rawCons } = await stepCommunity_generateProsCons(toolName, cleanDomain, onProgress);
 
-  const rawFaq = await stepFAQ_generate(
-    toolName, cleanDomain,
-    String(parsed.description || ""),
-    Array.isArray(parsed.features) ? parsed.features.map(String) : [],
-    String(parsed.pricingDetails || ""),
-    onProgress
-  );
-
   onProgress?.({ step: "done", message: "Tool data generated from raw content." });
 
   const slug = buildSlug(toolName);
@@ -1517,7 +1596,7 @@ export async function generateToolFromRawContent(
     features: Array.isArray(parsed.features) ? parsed.features.map(String) : [],
     pros: rawPros,
     cons: rawCons,
-    faq: rawFaq,
+    faq: [],
     useCases: Array.isArray(parsed.useCases) ? parsed.useCases.map(String) : [],
     specificCategories: sortedTags,
     categorySlug,
