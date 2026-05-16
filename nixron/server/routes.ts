@@ -1309,6 +1309,98 @@ Return ONLY valid JSON.`,
     }
   });
 
+  app.post("/api/admin/tools/:id/generate-faq/preview", async (req, res) => {
+    try {
+      const id = parseInt(req.params.id);
+      if (isNaN(id)) return res.status(400).json({ error: "Invalid tool ID" });
+
+      const tool = await storage.getToolById(id);
+      if (!tool) return res.status(404).json({ error: "Tool not found" });
+
+      const { rawText } = req.body as { rawText?: string };
+      if (!rawText || typeof rawText !== "string" || !rawText.trim()) {
+        return res.status(400).json({ error: "rawText is required" });
+      }
+
+      const lines = rawText
+        .split(/\n/)
+        .map((l) => l.replace(/^[\s\-\*\•\d]+[\.\):]?\s*/, "").trim())
+        .filter((l) => l.length > 10 && l.includes(" "));
+
+      if (lines.length === 0) {
+        return res.status(400).json({ error: "No valid questions found. Paste one question per line." });
+      }
+
+      const { stepFAQ_fromQuestions } = await import("./ai-tool-generator");
+      const domain = tool.websiteUrl
+        ? tool.websiteUrl.replace(/^https?:\/\//, "").replace(/\/+$/, "")
+        : tool.slug;
+
+      const faqs = await stepFAQ_fromQuestions(
+        tool.name,
+        domain,
+        tool.description || "",
+        lines
+      );
+
+      if (faqs.length === 0) {
+        return res.status(500).json({ error: "AI returned no answers. Try again." });
+      }
+
+      res.json({ faq: faqs, count: faqs.length });
+    } catch (error) {
+      console.error("Error generating FAQ preview:", error);
+      res.status(500).json({ error: "Failed to generate FAQ preview" });
+    }
+  });
+
+  app.put("/api/admin/tools/:id/faq", async (req, res) => {
+    try {
+      const id = parseInt(req.params.id);
+      if (isNaN(id)) return res.status(400).json({ error: "Invalid tool ID" });
+
+      const tool = await storage.getToolById(id);
+      if (!tool) return res.status(404).json({ error: "Tool not found" });
+
+      const { faq } = req.body as { faq?: unknown };
+      if (!Array.isArray(faq) || faq.length === 0) {
+        return res.status(400).json({ error: "faq must be a non-empty array" });
+      }
+
+      const faqJson = JSON.stringify(faq);
+      const updatedTool = await storage.updateTool(id, { faq: faqJson });
+
+      res.json({ faq, count: faq.length });
+
+      setImmediate(async () => {
+        try {
+          const { translateTool, SUPPORTED_LOCALES } = await import("./translator");
+          const translations = await translateTool({
+            name: updatedTool.name,
+            tagline: updatedTool.tagline,
+            description: updatedTool.description,
+            features: updatedTool.features as string[] | null,
+            pros: updatedTool.pros as string[] | null,
+            cons: updatedTool.cons as string[] | null,
+            useCases: updatedTool.useCases as string[] | null,
+            pricingDetails: updatedTool.pricingDetails as string | null,
+            faq: faqJson,
+            specificCategories: updatedTool.specificCategories as string[] | null,
+          }, [...SUPPORTED_LOCALES] as any);
+          if (Object.keys(translations).length > 0) {
+            await storage.updateToolTranslations(id, translations);
+            console.log(`[faq] Re-translated tool "${updatedTool.name}" after FAQ save`);
+          }
+        } catch (trErr) {
+          console.error(`[faq] Auto re-translate failed for tool ${id}:`, trErr);
+        }
+      });
+    } catch (error) {
+      console.error("Error saving FAQ:", error);
+      res.status(500).json({ error: "Failed to save FAQ" });
+    }
+  });
+
   app.post("/api/admin/tools/:id/generate-faq", async (req, res) => {
     try {
       const id = parseInt(req.params.id);

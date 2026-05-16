@@ -1,4 +1,4 @@
-import { useState, useRef, useEffect } from "react";
+import React, { useState, useRef, useEffect } from "react";
 import { useQuery, useMutation } from "@tanstack/react-query";
 import { apiRequest, queryClient } from "@/lib/queryClient";
 import { Button } from "@/components/ui/button";
@@ -42,6 +42,125 @@ function isThumIoUrl(url: string | null | undefined): boolean {
   if (!url) return false;
   const lower = url.toLowerCase();
   return lower.includes("thum.io") || lower.includes("image.thum");
+}
+
+function extractYoutubeId(url: string): string | null {
+  const m = url.match(/(?:youtube\.com\/watch\?v=|youtu\.be\/|youtube\.com\/embed\/)([a-zA-Z0-9_-]{11})/);
+  return m ? m[1] : null;
+}
+
+function isYoutubeUrl(url: string): boolean {
+  try {
+    const host = new URL(url).hostname.replace(/^www\./, "");
+    return host === "youtube.com" || host === "youtu.be";
+  } catch {
+    return false;
+  }
+}
+
+function FaqYoutubeCard({ video }: { video: { url: string; title: string } }) {
+  if (!isYoutubeUrl(video.url)) return null;
+  const videoId = extractYoutubeId(video.url);
+  return (
+    <a
+      href={video.url}
+      target="_blank"
+      rel="noopener noreferrer"
+      className="flex items-center gap-3 mt-3 p-2.5 rounded-lg border border-border/60 bg-muted/40 hover:bg-muted transition-colors group"
+    >
+      {videoId && (
+        <div className="relative flex-shrink-0 w-20 h-[46px] rounded overflow-hidden bg-black">
+          <img
+            src={`https://img.youtube.com/vi/${videoId}/hqdefault.jpg`}
+            alt={video.title}
+            className="w-full h-full object-cover"
+          />
+          <div className="absolute inset-0 flex items-center justify-center bg-black/30">
+            <svg className="w-5 h-5 text-white drop-shadow" fill="currentColor" viewBox="0 0 24 24">
+              <path d="M8 5v14l11-7z" />
+            </svg>
+          </div>
+        </div>
+      )}
+      <div className="min-w-0 flex-1">
+        <p className="text-xs font-medium text-foreground line-clamp-2 group-hover:text-primary transition-colors">
+          {video.title}
+        </p>
+        <p className="text-[10px] text-muted-foreground mt-0.5">Watch on YouTube</p>
+      </div>
+    </a>
+  );
+}
+
+function renderFaqPreviewMarkdown(text: string): React.ReactNode {
+  const lines = text.split("\n");
+  const elements: React.ReactNode[] = [];
+  let listItems: React.ReactNode[] = [];
+  let listType: "ol" | "ul" | null = null;
+  let key = 0;
+
+  const boldify = (t: string): React.ReactNode => {
+    const parts = t.split(/\*\*([^*]+)\*\*/);
+    return parts.map((part, idx) =>
+      idx % 2 === 1 ? <strong key={idx}>{part}</strong> : part
+    );
+  };
+
+  const flushList = () => {
+    if (listType === "ol" && listItems.length) {
+      elements.push(
+        <ol key={key++} className="list-decimal list-inside space-y-1 my-2 pl-1">
+          {listItems}
+        </ol>
+      );
+    } else if (listType === "ul" && listItems.length) {
+      elements.push(
+        <ul key={key++} className="list-disc list-inside space-y-1 my-2 pl-1">
+          {listItems}
+        </ul>
+      );
+    }
+    listItems = [];
+    listType = null;
+  };
+
+  for (const line of lines) {
+    if (/^#{1,3}\s/.test(line)) {
+      flushList();
+      elements.push(
+        <p key={key++} className="text-xs font-semibold text-foreground mt-3 mb-1 uppercase tracking-wide">
+          {line.replace(/^#{1,3}\s+/, "")}
+        </p>
+      );
+    } else if (/^\d+\.\s/.test(line)) {
+      if (listType !== "ol") { flushList(); listType = "ol"; }
+      const content = line.replace(/^\d+\.\s+/, "");
+      listItems.push(
+        <li key={key++} className="text-sm text-muted-foreground leading-relaxed">
+          {boldify(content)}
+        </li>
+      );
+    } else if (/^[-*]\s/.test(line)) {
+      if (listType !== "ul") { flushList(); listType = "ul"; }
+      const content = line.replace(/^[-*]\s+/, "");
+      listItems.push(
+        <li key={key++} className="text-sm text-muted-foreground leading-relaxed">
+          {boldify(content)}
+        </li>
+      );
+    } else if (line.trim() === "") {
+      flushList();
+    } else {
+      flushList();
+      elements.push(
+        <p key={key++} className="text-sm text-muted-foreground leading-relaxed">
+          {boldify(line)}
+        </p>
+      );
+    }
+  }
+  flushList();
+  return <>{elements}</>;
 }
 
 interface TokenUsage {
@@ -577,7 +696,9 @@ function ExistingToolRow({
   const [faqMode, setFaqMode] = useState(false);
   const [faqText, setFaqText] = useState("");
   const [isGeneratingFaq, setIsGeneratingFaq] = useState(false);
+  const [isSavingFaq, setIsSavingFaq] = useState(false);
   const [faqResult, setFaqResult] = useState<{ count: number } | null>(null);
+  const [faqPreview, setFaqPreview] = useState<Array<{ q: string; a: string; video?: { url: string; title: string } | null }> | null>(null);
   const [scheduleMode, setScheduleMode] = useState(false);
   const [scheduleDate, setScheduleDate] = useState("");
   const [scheduleTime, setScheduleTime] = useState("");
@@ -704,25 +825,50 @@ function ExistingToolRow({
       return;
     }
     setIsGeneratingFaq(true);
+    setFaqPreview(null);
     setFaqResult(null);
     try {
-      const res = await fetch(`/api/admin/tools/${tool.id}/generate-faq`, {
+      const res = await fetch(`/api/admin/tools/${tool.id}/generate-faq/preview`, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ rawText: faqText.trim() }),
       });
       const data = await res.json();
       if (!res.ok) throw new Error(data.error || `Server error ${res.status}`);
-      setFaqResult({ count: data.count });
-      setFaqText("");
-      queryClient.invalidateQueries({ queryKey: ["/api/tools"] });
-      queryClient.invalidateQueries({ queryKey: ["/api/tools", "admin"] });
-      toast({ title: "FAQ generated", description: `${data.count} question${data.count === 1 ? "" : "s"} answered and saved. Translating FAQ in the background…` });
+      setFaqPreview(data.faq);
     } catch (err) {
       toast({ title: "FAQ generation failed", description: err instanceof Error ? err.message : "Unknown error", variant: "destructive" });
     } finally {
       setIsGeneratingFaq(false);
     }
+  };
+
+  const handleSaveFaq = async () => {
+    if (!faqPreview || faqPreview.length === 0) return;
+    setIsSavingFaq(true);
+    try {
+      const res = await fetch(`/api/admin/tools/${tool.id}/faq`, {
+        method: "PUT",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ faq: faqPreview }),
+      });
+      const data = await res.json();
+      if (!res.ok) throw new Error(data.error || `Server error ${res.status}`);
+      setFaqResult({ count: data.count });
+      setFaqPreview(null);
+      setFaqText("");
+      queryClient.invalidateQueries({ queryKey: ["/api/tools"] });
+      queryClient.invalidateQueries({ queryKey: ["/api/tools", "admin"] });
+      toast({ title: "FAQ saved", description: `${data.count} question${data.count === 1 ? "" : "s"} saved.` });
+    } catch (err) {
+      toast({ title: "Save failed", description: err instanceof Error ? err.message : "Unknown error", variant: "destructive" });
+    } finally {
+      setIsSavingFaq(false);
+    }
+  };
+
+  const handleDiscardFaq = () => {
+    setFaqPreview(null);
   };
 
   const handleClearFaq = async () => {
@@ -1445,23 +1591,23 @@ function ExistingToolRow({
         <div
           className="fixed inset-0 z-50 flex items-center justify-center p-4"
           data-testid={`faq-modal-backdrop-${tool.slug}`}
-          onClick={(e) => { if (e.target === e.currentTarget && !isGeneratingFaq) { setFaqMode(false); setFaqText(""); setFaqResult(null); } }}
+          onClick={(e) => { if (e.target === e.currentTarget && !isGeneratingFaq && !isSavingFaq) { setFaqMode(false); setFaqText(""); setFaqResult(null); setFaqPreview(null); } }}
         >
           <div className="absolute inset-0 bg-black/50 backdrop-blur-sm" />
           <div
-            className="relative z-10 w-full max-w-lg rounded-xl border border-border bg-background shadow-xl p-5 space-y-4"
+            className={`relative z-10 w-full ${faqPreview ? "max-w-2xl" : "max-w-lg"} rounded-xl border border-border bg-background shadow-xl p-5 space-y-4 transition-all duration-200`}
             data-testid={`faq-zone-${tool.slug}`}
           >
             <div className="flex items-center justify-between gap-2">
               <div className="flex items-center gap-2">
                 <MessageSquarePlus className="w-4 h-4 text-violet-500" />
                 <div>
-                  <p className="text-sm font-semibold">Generate FAQ Answers</p>
+                  <p className="text-sm font-semibold">{faqPreview ? "Review FAQ Answers" : "Generate FAQ Answers"}</p>
                   <p className="text-xs text-muted-foreground">{tool.name}</p>
                 </div>
               </div>
               <button
-                onClick={() => { if (!isGeneratingFaq) { setFaqMode(false); setFaqText(""); setFaqResult(null); } }}
+                onClick={() => { if (!isGeneratingFaq && !isSavingFaq) { setFaqMode(false); setFaqText(""); setFaqResult(null); setFaqPreview(null); } }}
                 className="text-muted-foreground hover:text-foreground transition-colors"
                 data-testid={`button-close-faq-modal-${tool.slug}`}
               >
@@ -1487,6 +1633,51 @@ function ExistingToolRow({
                   Close
                 </Button>
               </div>
+            ) : faqPreview ? (
+              <>
+                <p className="text-xs text-muted-foreground">
+                  Review the generated answers below. They match exactly what will appear on the public page. Accept to save or discard to go back and re-generate.
+                </p>
+                <div className="max-h-[60vh] overflow-y-auto rounded-lg border border-border/60 divide-y divide-border/60">
+                  {faqPreview.map((item, i) => {
+                    const isMarkdown = /^#{1,3}\s/m.test(item.a) || /^\d+\.\s/m.test(item.a) || /^[-*]\s/m.test(item.a);
+                    return (
+                      <div key={i} className="px-4 py-3.5">
+                        <p className="text-sm font-medium text-foreground leading-snug mb-2">{item.q}</p>
+                        <div className="pl-0">
+                          {isMarkdown
+                            ? <div>{renderFaqPreviewMarkdown(item.a)}</div>
+                            : <p className="text-sm text-muted-foreground leading-relaxed">{item.a}</p>
+                          }
+                          {item.video && <FaqYoutubeCard video={item.video} />}
+                        </div>
+                      </div>
+                    );
+                  })}
+                </div>
+                <div className="flex items-center gap-2">
+                  <Button
+                    size="sm"
+                    className="flex-1 h-8 bg-violet-600 hover:bg-violet-700 text-white text-sm gap-1.5"
+                    onClick={handleSaveFaq}
+                    disabled={isSavingFaq}
+                    data-testid={`button-save-faq-${tool.slug}`}
+                  >
+                    {isSavingFaq ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <CheckCircle2 className="w-3.5 h-3.5" />}
+                    {isSavingFaq ? "Saving…" : `Accept & Save ${faqPreview.length} Answer${faqPreview.length === 1 ? "" : "s"}`}
+                  </Button>
+                  <Button
+                    size="sm"
+                    variant="outline"
+                    className="h-8 text-sm"
+                    onClick={handleDiscardFaq}
+                    disabled={isSavingFaq}
+                    data-testid={`button-discard-faq-${tool.slug}`}
+                  >
+                    Discard
+                  </Button>
+                </div>
+              </>
             ) : (
               <>
                 <p className="text-xs text-muted-foreground">Paste questions from Ahrefs, SEMrush, or any keyword tool — one per line. Numbers, bullets, and dashes are stripped automatically.</p>
