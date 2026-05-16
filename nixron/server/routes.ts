@@ -1463,6 +1463,57 @@ Return ONLY valid JSON.`,
     }
   });
 
+  app.patch("/api/admin/tools/:id/faq/:index", async (req, res) => {
+    try {
+      const id = parseInt(req.params.id);
+      const index = parseInt(req.params.index);
+      if (isNaN(id)) return res.status(400).json({ error: "Invalid tool ID" });
+      if (isNaN(index) || index < 0) return res.status(400).json({ error: "Invalid FAQ index" });
+
+      const tool = await storage.getToolById(id);
+      if (!tool) return res.status(404).json({ error: "Tool not found" });
+      if (!tool.faq) return res.status(400).json({ error: "Tool has no FAQ" });
+
+      let faqArr: Array<{ q: string; a: string; video?: { url: string; title: string } | null }>;
+      try {
+        faqArr = JSON.parse(tool.faq as string);
+      } catch {
+        return res.status(400).json({ error: "Existing FAQ is malformed" });
+      }
+
+      if (index >= faqArr.length) {
+        return res.status(400).json({ error: `FAQ index ${index} out of range (0–${faqArr.length - 1})` });
+      }
+
+      const { a } = req.body as { a?: string };
+      if (typeof a !== "string" || !a.trim()) {
+        return res.status(400).json({ error: "a (answer) must be a non-empty string" });
+      }
+
+      faqArr[index] = { ...faqArr[index], a: a.trim() };
+      const faqJson = JSON.stringify(faqArr);
+      const updatedTool = await storage.updateTool(id, { faq: faqJson });
+
+      res.json({ faq: faqArr[index], index, count: faqArr.length });
+
+      setImmediate(async () => {
+        try {
+          const { translateFaqOnly, SUPPORTED_LOCALES } = await import("./translator");
+          const faqTranslations = await translateFaqOnly(updatedTool.name, faqJson, [...SUPPORTED_LOCALES] as any);
+          if (Object.keys(faqTranslations).length > 0) {
+            await storage.mergeToolTranslations(id, faqTranslations);
+            console.log(`[faq] Re-translated FAQ after item edit for tool "${updatedTool.name}"`);
+          }
+        } catch (trErr) {
+          console.error(`[faq] FAQ re-translate failed for tool ${id}:`, trErr);
+        }
+      });
+    } catch (error) {
+      console.error("Error patching FAQ item:", error);
+      res.status(500).json({ error: "Failed to update FAQ item" });
+    }
+  });
+
   app.delete("/api/admin/tools/:id/faq", async (req, res) => {
     try {
       const id = parseInt(req.params.id);

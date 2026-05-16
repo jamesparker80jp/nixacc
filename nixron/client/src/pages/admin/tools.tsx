@@ -1,4 +1,4 @@
-import React, { useState, useRef, useEffect } from "react";
+import React, { useState, useRef, useEffect, useMemo } from "react";
 import { useQuery, useMutation } from "@tanstack/react-query";
 import { apiRequest, queryClient } from "@/lib/queryClient";
 import { Button } from "@/components/ui/button";
@@ -9,7 +9,7 @@ import {
   Trash2, Globe, Loader2, Check, X, ChevronDown, ChevronUp,
   ExternalLink, Save, Sparkles, List, Camera, Brain,
   Search, Zap, Star, ImagePlus, ImageOff, Languages, Plus, RefreshCw, Hammer,
-  Send, Clock, XCircle, Download, ArrowUpCircle, CheckCircle2, BadgeCheck, MessageSquarePlus,
+  Send, Clock, XCircle, Download, ArrowUpCircle, CheckCircle2, BadgeCheck, MessageSquarePlus, Pencil,
 } from "lucide-react";
 import {
   AlertDialog,
@@ -699,6 +699,15 @@ function ExistingToolRow({
   const [isSavingFaq, setIsSavingFaq] = useState(false);
   const [faqResult, setFaqResult] = useState<{ count: number } | null>(null);
   const [faqPreview, setFaqPreview] = useState<Array<{ q: string; a: string; video?: { url: string; title: string } | null }> | null>(null);
+  const [faqRegenMode, setFaqRegenMode] = useState(false);
+  const [faqEditingIndex, setFaqEditingIndex] = useState<number | null>(null);
+  const [faqEditingText, setFaqEditingText] = useState("");
+  const [isSavingFaqItem, setIsSavingFaqItem] = useState(false);
+  const existingFaq = useMemo(() => {
+    if (!tool.faq) return null;
+    try { return JSON.parse(tool.faq as string) as Array<{ q: string; a: string; video?: { url: string; title: string } | null }>; }
+    catch { return null; }
+  }, [tool.faq]);
   const [scheduleMode, setScheduleMode] = useState(false);
   const [scheduleDate, setScheduleDate] = useState("");
   const [scheduleTime, setScheduleTime] = useState("");
@@ -881,6 +890,29 @@ function ExistingToolRow({
       toast({ title: "FAQ cleared" });
     } catch {
       toast({ title: "Failed to clear FAQ", variant: "destructive" });
+    }
+  };
+
+  const handleSaveFaqItem = async (index: number) => {
+    if (!faqEditingText.trim()) return;
+    setIsSavingFaqItem(true);
+    try {
+      const res = await fetch(`/api/admin/tools/${tool.id}/faq/${index}`, {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ a: faqEditingText.trim() }),
+      });
+      const data = await res.json();
+      if (!res.ok) throw new Error(data.error || `Server error ${res.status}`);
+      setFaqEditingIndex(null);
+      setFaqEditingText("");
+      queryClient.invalidateQueries({ queryKey: ["/api/tools"] });
+      queryClient.invalidateQueries({ queryKey: ["/api/tools", "admin"] });
+      toast({ title: "Answer updated", description: "Translations are updating in the background." });
+    } catch (err) {
+      toast({ title: "Save failed", description: err instanceof Error ? err.message : "Unknown error", variant: "destructive" });
+    } finally {
+      setIsSavingFaqItem(false);
     }
   };
 
@@ -1591,23 +1623,23 @@ function ExistingToolRow({
         <div
           className="fixed inset-0 z-50 flex items-center justify-center p-4"
           data-testid={`faq-modal-backdrop-${tool.slug}`}
-          onClick={(e) => { if (e.target === e.currentTarget && !isGeneratingFaq && !isSavingFaq) { setFaqMode(false); setFaqText(""); setFaqResult(null); setFaqPreview(null); } }}
+          onClick={(e) => { if (e.target === e.currentTarget && !isGeneratingFaq && !isSavingFaq && !isSavingFaqItem) { setFaqMode(false); setFaqText(""); setFaqResult(null); setFaqPreview(null); setFaqRegenMode(false); setFaqEditingIndex(null); setFaqEditingText(""); } }}
         >
           <div className="absolute inset-0 bg-black/50 backdrop-blur-sm" />
           <div
-            className={`relative z-10 w-full ${faqPreview ? "max-w-2xl" : "max-w-lg"} rounded-xl border border-border bg-background shadow-xl p-5 space-y-4 transition-all duration-200`}
+            className={`relative z-10 w-full ${(faqPreview || existingFaq) ? "max-w-2xl" : "max-w-lg"} rounded-xl border border-border bg-background shadow-xl p-5 space-y-4 transition-all duration-200`}
             data-testid={`faq-zone-${tool.slug}`}
           >
             <div className="flex items-center justify-between gap-2">
               <div className="flex items-center gap-2">
                 <MessageSquarePlus className="w-4 h-4 text-violet-500" />
                 <div>
-                  <p className="text-sm font-semibold">{faqPreview ? "Review FAQ Answers" : "Generate FAQ Answers"}</p>
+                  <p className="text-sm font-semibold">{faqPreview ? "Review FAQ Answers" : existingFaq && !faqRegenMode ? "Edit FAQ Answers" : "Generate FAQ Answers"}</p>
                   <p className="text-xs text-muted-foreground">{tool.name}</p>
                 </div>
               </div>
               <button
-                onClick={() => { if (!isGeneratingFaq && !isSavingFaq) { setFaqMode(false); setFaqText(""); setFaqResult(null); setFaqPreview(null); } }}
+                onClick={() => { if (!isGeneratingFaq && !isSavingFaq && !isSavingFaqItem) { setFaqMode(false); setFaqText(""); setFaqResult(null); setFaqPreview(null); setFaqRegenMode(false); setFaqEditingIndex(null); setFaqEditingText(""); } }}
                 className="text-muted-foreground hover:text-foreground transition-colors"
                 data-testid={`button-close-faq-modal-${tool.slug}`}
               >
@@ -1678,8 +1710,110 @@ function ExistingToolRow({
                   </Button>
                 </div>
               </>
+            ) : existingFaq && !faqRegenMode ? (
+              <>
+                <p className="text-xs text-muted-foreground">Click Edit on any answer to update it individually. Only that item is rewritten and re-translated.</p>
+                <div className="max-h-[60vh] overflow-y-auto rounded-lg border border-border/60 divide-y divide-border/60">
+                  {existingFaq.map((item, i) => {
+                    const isEditing = faqEditingIndex === i;
+                    const isMarkdown = !isEditing && (/^#{1,3}\s/m.test(item.a) || /^\d+\.\s/m.test(item.a) || /^[-*]\s/m.test(item.a));
+                    return (
+                      <div key={i} className="px-4 py-3.5 space-y-2">
+                        <div className="flex items-start justify-between gap-2">
+                          <p className="text-sm font-medium text-foreground leading-snug">{item.q}</p>
+                          {!isEditing && (
+                            <button
+                              className="flex-shrink-0 flex items-center gap-1 text-xs text-muted-foreground hover:text-violet-500 transition-colors mt-0.5"
+                              onClick={() => { setFaqEditingIndex(i); setFaqEditingText(item.a); }}
+                              disabled={isSavingFaqItem}
+                              data-testid={`button-edit-faq-item-${tool.slug}-${i}`}
+                            >
+                              <Pencil className="w-3 h-3" />
+                              Edit
+                            </button>
+                          )}
+                        </div>
+                        {isEditing ? (
+                          <div className="space-y-2">
+                            <textarea
+                              className="w-full text-sm border border-violet-400 rounded-md px-3 py-2 bg-background focus:outline-none focus:ring-1 focus:ring-violet-400 resize-none"
+                              rows={6}
+                              autoFocus
+                              value={faqEditingText}
+                              onChange={(e) => setFaqEditingText(e.target.value)}
+                              disabled={isSavingFaqItem}
+                              data-testid={`textarea-edit-faq-item-${tool.slug}-${i}`}
+                            />
+                            <div className="flex items-center gap-2">
+                              <Button
+                                size="sm"
+                                className="h-7 bg-violet-600 hover:bg-violet-700 text-white text-xs gap-1"
+                                onClick={() => handleSaveFaqItem(i)}
+                                disabled={isSavingFaqItem || !faqEditingText.trim()}
+                                data-testid={`button-save-faq-item-${tool.slug}-${i}`}
+                              >
+                                {isSavingFaqItem ? <Loader2 className="w-3 h-3 animate-spin" /> : <Check className="w-3 h-3" />}
+                                {isSavingFaqItem ? "Saving…" : "Save"}
+                              </Button>
+                              <Button
+                                size="sm"
+                                variant="ghost"
+                                className="h-7 text-xs"
+                                onClick={() => { setFaqEditingIndex(null); setFaqEditingText(""); }}
+                                disabled={isSavingFaqItem}
+                              >
+                                Cancel
+                              </Button>
+                            </div>
+                          </div>
+                        ) : (
+                          <div className="pl-0">
+                            {isMarkdown
+                              ? <div>{renderFaqPreviewMarkdown(item.a)}</div>
+                              : <p className="text-sm text-muted-foreground leading-relaxed">{item.a}</p>
+                            }
+                            {item.video && <FaqYoutubeCard video={item.video} />}
+                          </div>
+                        )}
+                      </div>
+                    );
+                  })}
+                </div>
+                <div className="flex items-center gap-2">
+                  <Button
+                    size="sm"
+                    variant="outline"
+                    className="h-8 text-xs gap-1.5"
+                    onClick={() => setFaqRegenMode(true)}
+                    disabled={isSavingFaqItem}
+                    data-testid={`button-regen-faq-${tool.slug}`}
+                  >
+                    <RefreshCw className="w-3 h-3" />
+                    Regenerate All
+                  </Button>
+                  <Button
+                    size="sm"
+                    variant="ghost"
+                    className="h-8 text-xs text-red-500 hover:text-red-600 hover:bg-red-50 dark:hover:bg-red-500/10"
+                    onClick={handleClearFaq}
+                    disabled={isSavingFaqItem}
+                    data-testid={`button-clear-faq-${tool.slug}`}
+                  >
+                    Clear FAQ
+                  </Button>
+                </div>
+              </>
             ) : (
               <>
+                {existingFaq && faqRegenMode && (
+                  <button
+                    className="flex items-center gap-1 text-xs text-muted-foreground hover:text-foreground transition-colors"
+                    onClick={() => { setFaqRegenMode(false); setFaqText(""); }}
+                  >
+                    <ChevronDown className="w-3 h-3 rotate-90" />
+                    Back to existing FAQ
+                  </button>
+                )}
                 <p className="text-xs text-muted-foreground">Paste questions from Ahrefs, SEMrush, or any keyword tool — one per line. Numbers, bullets, and dashes are stripped automatically.</p>
                 <textarea
                   className="w-full text-sm border border-border rounded-md px-3 py-2 bg-background focus:outline-none focus:ring-1 focus:ring-violet-400 resize-none"
@@ -1702,7 +1836,7 @@ function ExistingToolRow({
                     {isGeneratingFaq ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <MessageSquarePlus className="w-3.5 h-3.5" />}
                     {isGeneratingFaq ? "Generating answers…" : "Generate Answers"}
                   </Button>
-                  {tool.faq && !isGeneratingFaq && (
+                  {tool.faq && !isGeneratingFaq && !existingFaq && (
                     <Button
                       size="sm"
                       variant="ghost"
