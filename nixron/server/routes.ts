@@ -1347,9 +1347,35 @@ Return ONLY valid JSON.`,
         return res.status(500).json({ error: "AI returned no answers. Try again." });
       }
 
-      await storage.updateTool(id, { faq: JSON.stringify(faqs) });
+      const faqJson = JSON.stringify(faqs);
+      const updatedTool = await storage.updateTool(id, { faq: faqJson });
 
       res.json({ faq: faqs, count: faqs.length });
+
+      // Fire-and-forget: re-translate the tool with the new FAQ content
+      setImmediate(async () => {
+        try {
+          const { translateTool, SUPPORTED_LOCALES } = await import("./translator");
+          const translations = await translateTool({
+            name: updatedTool.name,
+            tagline: updatedTool.tagline,
+            description: updatedTool.description,
+            features: updatedTool.features as string[] | null,
+            pros: updatedTool.pros as string[] | null,
+            cons: updatedTool.cons as string[] | null,
+            useCases: updatedTool.useCases as string[] | null,
+            pricingDetails: updatedTool.pricingDetails as string | null,
+            faq: faqJson,
+            specificCategories: updatedTool.specificCategories as string[] | null,
+          }, [...SUPPORTED_LOCALES] as any);
+          if (Object.keys(translations).length > 0) {
+            await storage.updateToolTranslations(id, translations);
+            console.log(`[faq] Re-translated tool "${updatedTool.name}" after FAQ update`);
+          }
+        } catch (trErr) {
+          console.error(`[faq] Auto re-translate failed for tool ${id}:`, trErr);
+        }
+      });
     } catch (error) {
       console.error("Error generating FAQ from questions:", error);
       res.status(500).json({ error: "Failed to generate FAQ" });

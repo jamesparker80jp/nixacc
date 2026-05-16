@@ -1442,68 +1442,90 @@ function ExistingToolRow({
       )}
 
       {faqMode && (
-        <div className="mt-2 rounded-lg border border-violet-300 dark:border-violet-500/40 bg-violet-50 dark:bg-violet-500/5 p-3 space-y-2" data-testid={`faq-zone-${tool.slug}`}>
-          <div className="flex items-center justify-between gap-2">
-            <div className="flex items-center gap-2">
-              <MessageSquarePlus className="w-4 h-4 text-violet-500" />
-              <span className="text-sm font-medium">Generate FAQ Answers</span>
-            </div>
-            {tool.faq && (
-              <button
-                onClick={handleClearFaq}
-                className="text-xs text-muted-foreground hover:text-red-500 transition-colors"
-                data-testid={`button-clear-faq-${tool.slug}`}
-              >
-                Clear existing FAQ
-              </button>
-            )}
-          </div>
-          {faqResult ? (
-            <div className="flex items-center gap-2 py-1">
-              <CheckCircle2 className="w-4 h-4 text-green-500 flex-shrink-0" />
-              <span className="text-sm text-green-700 dark:text-green-400">
-                Done — {faqResult.count} question{faqResult.count === 1 ? "" : "s"} answered and saved.
-              </span>
-              <button
-                onClick={() => { setFaqMode(false); setFaqResult(null); }}
-                className="ml-auto text-xs text-muted-foreground underline"
-              >
-                Close
-              </button>
-            </div>
-          ) : (
-            <>
-              <p className="text-xs text-muted-foreground">Paste questions from Ahrefs, SEMrush, or any keyword tool — one per line. Numbers, bullets, and dashes are stripped automatically.</p>
-              <textarea
-                className="w-full text-sm border border-border rounded-md px-2 py-2 bg-background focus:outline-none focus:ring-1 focus:ring-violet-400 resize-none"
-                rows={6}
-                placeholder={"How does Notion AI compare to ChatGPT?\nIs Notion AI free to use?\nDoes Notion AI support multiple languages?\nHow to use Notion AI for writing?"}
-                value={faqText}
-                onChange={(e) => setFaqText(e.target.value)}
-                disabled={isGeneratingFaq}
-                data-testid={`textarea-faq-${tool.slug}`}
-              />
+        <div
+          className="fixed inset-0 z-50 flex items-center justify-center p-4"
+          data-testid={`faq-modal-backdrop-${tool.slug}`}
+          onClick={(e) => { if (e.target === e.currentTarget && !isGeneratingFaq) { setFaqMode(false); setFaqText(""); setFaqResult(null); } }}
+        >
+          <div className="absolute inset-0 bg-black/50 backdrop-blur-sm" />
+          <div
+            className="relative z-10 w-full max-w-lg rounded-xl border border-border bg-background shadow-xl p-5 space-y-4"
+            data-testid={`faq-zone-${tool.slug}`}
+          >
+            <div className="flex items-center justify-between gap-2">
               <div className="flex items-center gap-2">
+                <MessageSquarePlus className="w-4 h-4 text-violet-500" />
+                <div>
+                  <p className="text-sm font-semibold">Generate FAQ Answers</p>
+                  <p className="text-xs text-muted-foreground">{tool.name}</p>
+                </div>
+              </div>
+              <button
+                onClick={() => { if (!isGeneratingFaq) { setFaqMode(false); setFaqText(""); setFaqResult(null); } }}
+                className="text-muted-foreground hover:text-foreground transition-colors"
+                data-testid={`button-close-faq-modal-${tool.slug}`}
+              >
+                <X className="w-4 h-4" />
+              </button>
+            </div>
+
+            {faqResult ? (
+              <div className="space-y-3">
+                <div className="flex items-center gap-2 py-2 px-3 rounded-lg bg-green-50 dark:bg-green-500/10 border border-green-200 dark:border-green-500/30">
+                  <CheckCircle2 className="w-4 h-4 text-green-500 flex-shrink-0" />
+                  <span className="text-sm text-green-700 dark:text-green-400">
+                    Done — {faqResult.count} question{faqResult.count === 1 ? "" : "s"} answered and saved.
+                  </span>
+                </div>
+                <p className="text-xs text-muted-foreground">Translations are being updated in the background.</p>
                 <Button
                   size="sm"
-                  className="h-7 bg-violet-600 hover:bg-violet-700 text-white text-xs gap-1"
-                  onClick={handleGenerateFaq}
-                  disabled={isGeneratingFaq || !faqText.trim()}
-                  data-testid={`button-generate-faq-${tool.slug}`}
+                  variant="outline"
+                  className="w-full h-8 text-sm"
+                  onClick={() => { setFaqMode(false); setFaqResult(null); }}
                 >
-                  {isGeneratingFaq ? <Loader2 className="w-3 h-3 animate-spin" /> : <MessageSquarePlus className="w-3 h-3" />}
-                  {isGeneratingFaq ? "Generating answers…" : "Generate Answers"}
+                  Close
                 </Button>
-                <button
-                  onClick={() => { setFaqMode(false); setFaqText(""); setFaqResult(null); }}
-                  className="text-xs text-muted-foreground underline"
-                  disabled={isGeneratingFaq}
-                >
-                  Cancel
-                </button>
               </div>
-            </>
-          )}
+            ) : (
+              <>
+                <p className="text-xs text-muted-foreground">Paste questions from Ahrefs, SEMrush, or any keyword tool — one per line. Numbers, bullets, and dashes are stripped automatically.</p>
+                <textarea
+                  className="w-full text-sm border border-border rounded-md px-3 py-2 bg-background focus:outline-none focus:ring-1 focus:ring-violet-400 resize-none"
+                  rows={7}
+                  autoFocus
+                  placeholder={"How does Notion AI compare to ChatGPT?\nIs Notion AI free to use?\nDoes Notion AI support multiple languages?\nHow to use Notion AI for writing?"}
+                  value={faqText}
+                  onChange={(e) => setFaqText(e.target.value)}
+                  disabled={isGeneratingFaq}
+                  data-testid={`textarea-faq-${tool.slug}`}
+                />
+                <div className="flex items-center gap-2">
+                  <Button
+                    size="sm"
+                    className="flex-1 h-8 bg-violet-600 hover:bg-violet-700 text-white text-sm gap-1.5"
+                    onClick={handleGenerateFaq}
+                    disabled={isGeneratingFaq || !faqText.trim()}
+                    data-testid={`button-generate-faq-${tool.slug}`}
+                  >
+                    {isGeneratingFaq ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <MessageSquarePlus className="w-3.5 h-3.5" />}
+                    {isGeneratingFaq ? "Generating answers…" : "Generate Answers"}
+                  </Button>
+                  {tool.faq && !isGeneratingFaq && (
+                    <Button
+                      size="sm"
+                      variant="ghost"
+                      className="h-8 text-xs text-red-500 hover:text-red-600 hover:bg-red-50 dark:hover:bg-red-500/10"
+                      onClick={handleClearFaq}
+                      data-testid={`button-clear-faq-${tool.slug}`}
+                    >
+                      Clear FAQ
+                    </Button>
+                  )}
+                </div>
+              </>
+            )}
+          </div>
         </div>
       )}
 
