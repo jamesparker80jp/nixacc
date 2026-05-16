@@ -878,6 +878,8 @@ function ExistingToolRow({
 
   const handleDiscardFaq = () => {
     setFaqPreview(null);
+    setFaqEditingIndex(null);
+    setFaqEditingText("");
   };
 
   const handleClearFaq = async () => {
@@ -1668,21 +1670,73 @@ function ExistingToolRow({
             ) : faqPreview ? (
               <>
                 <p className="text-xs text-muted-foreground">
-                  Review the generated answers below. They match exactly what will appear on the public page. Accept to save or discard to go back and re-generate.
+                  Review the generated answers below. Click Edit on any answer to tweak it before saving. Accept to save all, or discard to go back and re-generate.
                 </p>
                 <div className="max-h-[60vh] overflow-y-auto rounded-lg border border-border/60 divide-y divide-border/60">
                   {faqPreview.map((item, i) => {
-                    const isMarkdown = /^#{1,3}\s/m.test(item.a) || /^\d+\.\s/m.test(item.a) || /^[-*]\s/m.test(item.a);
+                    const isEditing = faqEditingIndex === i;
+                    const isMarkdown = !isEditing && (/^#{1,3}\s/m.test(item.a) || /^\d+\.\s/m.test(item.a) || /^[-*]\s/m.test(item.a));
                     return (
-                      <div key={i} className="px-4 py-3.5">
-                        <p className="text-sm font-medium text-foreground leading-snug mb-2">{item.q}</p>
-                        <div className="pl-0">
-                          {isMarkdown
-                            ? <div>{renderFaqPreviewMarkdown(item.a)}</div>
-                            : <p className="text-sm text-muted-foreground leading-relaxed">{item.a}</p>
-                          }
-                          {item.video && <FaqYoutubeCard video={item.video} />}
+                      <div key={i} className="px-4 py-3.5 space-y-2">
+                        <div className="flex items-start justify-between gap-2">
+                          <p className="text-sm font-medium text-foreground leading-snug">{item.q}</p>
+                          {!isEditing && (
+                            <button
+                              className="flex-shrink-0 flex items-center gap-1 text-xs text-muted-foreground hover:text-violet-500 transition-colors mt-0.5"
+                              onClick={() => { setFaqEditingIndex(i); setFaqEditingText(item.a); }}
+                              disabled={isSavingFaq}
+                              data-testid={`button-edit-preview-faq-${tool.slug}-${i}`}
+                            >
+                              <Pencil className="w-3 h-3" />
+                              Edit
+                            </button>
+                          )}
                         </div>
+                        {isEditing ? (
+                          <div className="space-y-2">
+                            <textarea
+                              className="w-full text-sm border border-violet-400 rounded-md px-3 py-2 bg-background focus:outline-none focus:ring-1 focus:ring-violet-400 resize-none font-mono"
+                              rows={8}
+                              autoFocus
+                              value={faqEditingText}
+                              onChange={(e) => setFaqEditingText(e.target.value)}
+                              data-testid={`textarea-edit-preview-faq-${tool.slug}-${i}`}
+                            />
+                            <div className="flex items-center gap-2">
+                              <Button
+                                size="sm"
+                                className="h-7 bg-violet-600 hover:bg-violet-700 text-white text-xs gap-1"
+                                onClick={() => {
+                                  if (!faqEditingText.trim()) return;
+                                  setFaqPreview(prev => prev ? prev.map((it, idx) => idx === i ? { ...it, a: faqEditingText.trim() } : it) : prev);
+                                  setFaqEditingIndex(null);
+                                  setFaqEditingText("");
+                                }}
+                                disabled={!faqEditingText.trim()}
+                                data-testid={`button-save-preview-faq-${tool.slug}-${i}`}
+                              >
+                                <Check className="w-3 h-3" />
+                                Save
+                              </Button>
+                              <Button
+                                size="sm"
+                                variant="ghost"
+                                className="h-7 text-xs"
+                                onClick={() => { setFaqEditingIndex(null); setFaqEditingText(""); }}
+                              >
+                                Cancel
+                              </Button>
+                            </div>
+                          </div>
+                        ) : (
+                          <div className="pl-0">
+                            {isMarkdown
+                              ? <div>{renderFaqPreviewMarkdown(item.a)}</div>
+                              : <p className="text-sm text-muted-foreground leading-relaxed">{item.a}</p>
+                            }
+                            {item.video && <FaqYoutubeCard video={item.video} />}
+                          </div>
+                        )}
                       </div>
                     );
                   })}
@@ -1692,7 +1746,7 @@ function ExistingToolRow({
                     size="sm"
                     className="flex-1 h-8 bg-violet-600 hover:bg-violet-700 text-white text-sm gap-1.5"
                     onClick={handleSaveFaq}
-                    disabled={isSavingFaq}
+                    disabled={isSavingFaq || faqEditingIndex !== null}
                     data-testid={`button-save-faq-${tool.slug}`}
                   >
                     {isSavingFaq ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <CheckCircle2 className="w-3.5 h-3.5" />}
