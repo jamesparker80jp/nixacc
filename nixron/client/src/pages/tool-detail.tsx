@@ -239,7 +239,17 @@ function renderFaqMarkdown(text: string): React.ReactNode {
   return <>{elements}</>;
 }
 
+function isYoutubeUrl(url: string): boolean {
+  try {
+    const host = new URL(url).hostname.replace(/^www\./, "");
+    return host === "youtube.com" || host === "youtu.be";
+  } catch {
+    return false;
+  }
+}
+
 function YoutubeCard({ video }: { video: { url: string; title: string } }) {
+  if (!isYoutubeUrl(video.url)) return null;
   const videoId = extractYoutubeId(video.url);
   return (
     <a
@@ -315,7 +325,7 @@ function FaqSection({ tool }: { tool: ToolWithCategory }) {
       <h2 className="text-lg font-bold mb-3">Frequently Asked Questions</h2>
       <div className="divide-y divide-border/60 rounded-xl border border-border/60 overflow-hidden">
         {items.map((item, i) => {
-          const isMarkdown = /^#{1,3}\s/m.test(item.a) || /^\d+\.\s/m.test(item.a);
+          const isMarkdown = /^#{1,3}\s/m.test(item.a) || /^\d+\.\s/m.test(item.a) || /^[-*]\s/m.test(item.a);
           return (
             <div key={i}>
               <button

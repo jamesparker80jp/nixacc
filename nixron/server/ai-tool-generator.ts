@@ -1124,9 +1124,9 @@ OUTPUT: Return ONLY the JSON array, no text before or after:
       } catch { /* fall through to line-by-line */ }
     }
 
-    // Line-by-line salvage for truncated responses
+    // Line-by-line salvage for truncated responses — pattern tolerates extra fields (e.g. "video")
     if (faqs.length === 0) {
-      const objPattern = /\{"q"\s*:\s*"([^"]+)"\s*,\s*"a"\s*:\s*"([^"]+)"\}/g;
+      const objPattern = /\{"q"\s*:\s*"((?:[^"\\]|\\.)*)"\s*,\s*"a"\s*:\s*"((?:[^"\\]|\\.)*)"/g;
       let match;
       while ((match = objPattern.exec(raw)) !== null && faqs.length < 6) {
         if (match[1].length > 5 && match[2].length > 20) {
@@ -1252,7 +1252,7 @@ OUTPUT: Return ONLY a JSON array with one object per question in the same order,
     }
 
     if (faqs.length === 0) {
-      const objPattern = /\{"q"\s*:\s*"([^"]+)"\s*,\s*"a"\s*:\s*"([^"]+)"\}/g;
+      const objPattern = /\{"q"\s*:\s*"((?:[^"\\]|\\.)*)"\s*,\s*"a"\s*:\s*"((?:[^"\\]|\\.)*)"/g;
       let match;
       while ((match = objPattern.exec(raw)) !== null) {
         if (match[1].length > 5 && match[2].length > 20) {
