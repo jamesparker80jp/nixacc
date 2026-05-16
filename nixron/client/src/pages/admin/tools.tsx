@@ -884,6 +884,23 @@ function ExistingToolRow({
     setFaqEditingText("");
   };
 
+  const closeFaqModal = () => {
+    if (isGeneratingFaq || isSavingFaq || isSavingFaqItem) return;
+    if (faqPreview && faqPreview.length > 0) {
+      const ok = window.confirm(
+        `Discard ${faqPreview.length} generated answer${faqPreview.length === 1 ? "" : "s"}? They haven't been saved yet and will be lost.`
+      );
+      if (!ok) return;
+    }
+    setFaqMode(false);
+    setFaqText("");
+    setFaqResult(null);
+    setFaqPreview(null);
+    setFaqRegenMode(false);
+    setFaqEditingIndex(null);
+    setFaqEditingText("");
+  };
+
   const handleClearFaq = async () => {
     try {
       const res = await fetch(`/api/admin/tools/${tool.id}/faq`, { method: "DELETE" });
@@ -1627,7 +1644,7 @@ function ExistingToolRow({
         <div
           className="fixed inset-0 z-50 flex items-center justify-center p-4"
           data-testid={`faq-modal-backdrop-${tool.slug}`}
-          onClick={(e) => { if (e.target === e.currentTarget && !isGeneratingFaq && !isSavingFaq && !isSavingFaqItem) { setFaqMode(false); setFaqText(""); setFaqResult(null); setFaqPreview(null); setFaqRegenMode(false); setFaqEditingIndex(null); setFaqEditingText(""); } }}
+          onClick={(e) => { if (e.target === e.currentTarget) closeFaqModal(); }}
         >
           <div className="absolute inset-0 bg-black/50 backdrop-blur-sm" />
           <div
@@ -1643,7 +1660,7 @@ function ExistingToolRow({
                 </div>
               </div>
               <button
-                onClick={() => { if (!isGeneratingFaq && !isSavingFaq && !isSavingFaqItem) { setFaqMode(false); setFaqText(""); setFaqResult(null); setFaqPreview(null); setFaqRegenMode(false); setFaqEditingIndex(null); setFaqEditingText(""); } }}
+                onClick={closeFaqModal}
                 className="text-muted-foreground hover:text-foreground transition-colors"
                 data-testid={`button-close-faq-modal-${tool.slug}`}
               >
