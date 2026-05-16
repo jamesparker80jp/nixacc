@@ -698,7 +698,27 @@ function ExistingToolRow({
   const [isGeneratingFaq, setIsGeneratingFaq] = useState(false);
   const [isSavingFaq, setIsSavingFaq] = useState(false);
   const [faqResult, setFaqResult] = useState<{ count: number } | null>(null);
-  const [faqPreview, setFaqPreview] = useState<Array<{ q: string; a: string; video?: { url: string; title: string } | null }> | null>(null);
+  const faqDraftKey = `faqDraft:${tool.id}`;
+  const [faqPreview, setFaqPreview] = useState<Array<{ q: string; a: string; video?: { url: string; title: string } | null }> | null>(() => {
+    if (typeof window === "undefined") return null;
+    try {
+      const raw = window.sessionStorage.getItem(`faqDraft:${tool.id}`);
+      if (!raw) return null;
+      const parsed = JSON.parse(raw);
+      if (Array.isArray(parsed) && parsed.length > 0) return parsed;
+    } catch {}
+    return null;
+  });
+  useEffect(() => {
+    if (typeof window === "undefined") return;
+    try {
+      if (faqPreview && faqPreview.length > 0) {
+        window.sessionStorage.setItem(faqDraftKey, JSON.stringify(faqPreview));
+      } else {
+        window.sessionStorage.removeItem(faqDraftKey);
+      }
+    } catch {}
+  }, [faqPreview, faqDraftKey]);
   const [faqRegenMode, setFaqRegenMode] = useState(false);
   const [faqEditingIndex, setFaqEditingIndex] = useState<number | null>(null);
   const [faqEditingText, setFaqEditingText] = useState("");
@@ -886,19 +906,14 @@ function ExistingToolRow({
 
   const closeFaqModal = () => {
     if (isGeneratingFaq || isSavingFaq || isSavingFaqItem) return;
-    if (faqPreview && faqPreview.length > 0) {
-      const ok = window.confirm(
-        `Discard ${faqPreview.length} generated answer${faqPreview.length === 1 ? "" : "s"}? They haven't been saved yet and will be lost.`
-      );
-      if (!ok) return;
-    }
     setFaqMode(false);
-    setFaqText("");
-    setFaqResult(null);
-    setFaqPreview(null);
     setFaqRegenMode(false);
     setFaqEditingIndex(null);
     setFaqEditingText("");
+    if (!faqPreview || faqPreview.length === 0) {
+      setFaqText("");
+      setFaqResult(null);
+    }
   };
 
   const handleClearFaq = async () => {
@@ -1114,6 +1129,18 @@ function ExistingToolRow({
             )}
             {tool.status === "draft" && !tool.scheduledPublishAt && (
               <span className="inline-flex items-center text-[10px] font-semibold px-1.5 py-0.5 rounded bg-amber-100 text-amber-700 border border-amber-200 dark:bg-amber-500/10 dark:text-amber-400 dark:border-amber-500/30 flex-shrink-0" data-testid={`badge-draft-${tool.slug}`}>Draft</span>
+            )}
+            {faqPreview && faqPreview.length > 0 && (
+              <button
+                type="button"
+                onClick={() => setFaqMode(true)}
+                title="You have generated FAQ answers that haven't been saved yet. Click to review."
+                className="inline-flex items-center gap-1 text-[10px] font-semibold px-1.5 py-0.5 rounded bg-violet-100 text-violet-700 border border-violet-200 hover:bg-violet-200 dark:bg-violet-500/10 dark:text-violet-300 dark:border-violet-500/30 dark:hover:bg-violet-500/20 transition-colors flex-shrink-0"
+                data-testid={`badge-unsaved-faq-${tool.slug}`}
+              >
+                <MessageSquarePlus className="w-2.5 h-2.5" />
+                Unsaved FAQ draft ({faqPreview.length})
+              </button>
             )}
             {tool.status === "draft" && tool.scheduledPublishAt && (
               <span className="inline-flex items-center gap-1 text-[10px] font-semibold px-1.5 py-0.5 rounded bg-blue-100 text-blue-700 border border-blue-200 dark:bg-blue-500/10 dark:text-blue-400 dark:border-blue-500/30 flex-shrink-0" data-testid={`badge-scheduled-${tool.slug}`}>
