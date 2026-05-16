@@ -1042,37 +1042,43 @@ export async function stepFAQ_generate(
     const featureList = features.slice(0, 5).join(", ");
     const prompt = `You are writing FAQ content for "${toolName}" (${domain}), an AI/software tool.
 
-TOOL CONTEXT:
+TOOL CONTEXT (already covered on the page — do NOT repeat these topics):
 - Description: ${description.slice(0, 400)}
 - Key features: ${featureList}
 - Pricing: ${pricingDetails.slice(0, 200)}
 
-Generate exactly 5 FAQ entries that cover angles NOT already addressed by the tool's description, feature list, or pricing info above.
+STEP 1 — FIND REAL QUESTIONS:
+Search Reddit (r/artificial, r/ChatGPT, r/MachineLearning, and topic-specific subreddits), Product Hunt comments, Hacker News threads, Google "People Also Ask", and tech forums for questions real users are asking about "${toolName}" (${domain}). Look for recurring problems, confusion points, and things users wish they had known before signing up.
 
-FOCUS EXCLUSIVELY on these unique topic areas:
-1. Integrations & compatibility — Does it have an API? Does it work with [popular tools like Slack, Zapier, Notion]? Is there a mobile app?
-2. Data privacy & security — Is data encrypted? Is it GDPR compliant? Can teams share an account safely?
-3. Practical limits & edge cases — What happens at usage limits? Does it work offline? Any content restrictions?
-4. How-to usage guidance — Specific actionable tips for getting the most out of the tool (not just "visit the website")
-5. Comparison with alternatives — How does it differ from the most common competitor in its category?
+STEP 2 — SELECT THE BEST 5-6 QUESTIONS:
+Pick the 5-6 most useful and commonly asked questions you found. Prioritize questions about:
+- Real user pain points and how to solve them
+- Integrations, API access, and compatibility with other tools
+- Data privacy, security, and GDPR/compliance
+- Practical limits, workarounds, and edge cases
+- How-to tips that help users get better results
+- Comparisons with the most common direct competitors
+
+STEP 3 — WRITE ACCURATE, HELPFUL ANSWERS:
+Answer each question with 2-4 sentences. Be specific and factual. Focus on solving the user's actual problem. Use plain language.
 
 STRICT RULES — violations will be rejected:
 - Do NOT ask about pricing, plans, or cost (already covered on the page)
-- Do NOT ask "What is [tool]?" or "What does [tool] do?" (already in the description)
-- Do NOT ask about core features already listed above
-- Do NOT ask "Who is [tool] for?" (already in use cases)
-- Questions must be natural search queries people actually type (e.g. "Does ChatGPT have an API?", "Is ChatGPT GDPR compliant?")
-- Answers: exactly 1-2 sentences, factual and specific — no vague or marketing language
-- Keep each answer under 40 words
+- Do NOT ask "What is ${toolName}?" or "What does ${toolName} do?" (already in the description)
+- Do NOT ask about core features already listed in the context above
+- Do NOT ask "Who is ${toolName} for?" (already in use cases)
+- Questions must be natural search queries real people type (e.g. "Does ${toolName} work offline?", "Can I use ${toolName} with Zapier?")
+- Answers must be factual and specific — no vague or marketing language
 - Do NOT use em dashes, do NOT start answers with "Absolutely", "Certainly", or "Sure"
+- Do NOT invent answers — if you are unsure about something, skip that question
 
 Return a JSON array, one object per line, no extra text:
 [
-{"q":"Question?","a":"Answer."},
-{"q":"Question?","a":"Answer."},
-{"q":"Question?","a":"Answer."},
-{"q":"Question?","a":"Answer."},
-{"q":"Question?","a":"Answer."}
+{"q":"Question?","a":"Answer in 2-4 sentences."},
+{"q":"Question?","a":"Answer in 2-4 sentences."},
+{"q":"Question?","a":"Answer in 2-4 sentences."},
+{"q":"Question?","a":"Answer in 2-4 sentences."},
+{"q":"Question?","a":"Answer in 2-4 sentences."}
 ]`;
 
     const response = await callWithRetry(async () => {
@@ -1081,7 +1087,7 @@ Return a JSON array, one object per line, no extra text:
         contents: [{ role: "user", parts: [{ text: prompt }] }],
         config: {
           tools: [{ googleSearch: {} }],
-          maxOutputTokens: 2048,
+          maxOutputTokens: 3072,
           temperature: 0.4,
         },
       });
