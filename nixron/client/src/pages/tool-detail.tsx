@@ -1,7 +1,7 @@
 import React, { useMemo, useState, useCallback, useEffect, useRef } from "react";
 import { useQuery, useMutation } from "@tanstack/react-query";
 import { Link, useParams } from "wouter";
-import { ArrowUpCircle, ExternalLink, Check, ChevronRight, Users, GitCompareArrows, DollarSign, CheckCircle2, Pencil, Save, X, Plus, Trash2, BadgeCheck, Info, ThumbsUp, ThumbsDown } from "lucide-react";
+import { ArrowUpCircle, ExternalLink, Check, ChevronRight, Users, GitCompareArrows, DollarSign, CheckCircle2, Pencil, Save, X, Plus, Trash2, BadgeCheck, Info, ThumbsUp, ThumbsDown, RefreshCw } from "lucide-react";
 import { useLocale, SUPPORTED_LOCALES, LOCALE_META } from "@/hooks/use-locale";
 import { getUIStrings } from "@/lib/ui-translations";
 import { Badge } from "@/components/ui/badge";
@@ -271,6 +271,8 @@ export default function ToolDetail() {
   const [editData, setEditData] = useState<EditState | null>(null);
   const [saveError, setSaveError] = useState<string | null>(null);
   const [admin, setAdmin] = useState(false);
+  const [regenerating, setRegenerating] = useState(false);
+  const [regenMessage, setRegenMessage] = useState<string | null>(null);
   const [imgLoaded, setImgLoaded] = useState(false);
   const [altAtBottom, setAltAtBottom] = useState(false);
   const altScrollRef = useRef<HTMLDivElement>(null);
@@ -289,6 +291,41 @@ export default function ToolDetail() {
       setAdmin(false);
     }
   }, [isLocalized]);
+
+  const handleRegenerate = useCallback(async (toolId: number) => {
+    setRegenerating(true);
+    setRegenMessage("Starting...");
+    try {
+      const res = await fetch(`/api/admin/tools/${toolId}/regenerate`, { method: "POST" });
+      if (!res.body) throw new Error("No stream");
+      const reader = res.body.getReader();
+      const decoder = new TextDecoder();
+      let buf = "";
+      while (true) {
+        const { done, value } = await reader.read();
+        if (done) break;
+        buf += decoder.decode(value, { stream: true });
+        const lines = buf.split("\n");
+        buf = lines.pop() ?? "";
+        for (const line of lines) {
+          if (!line.startsWith("data: ")) continue;
+          try {
+            const evt = JSON.parse(line.slice(6));
+            if (evt.message) setRegenMessage(evt.message);
+            if (evt.type === "done") {
+              queryClient.invalidateQueries({ queryKey: ["/api/tools", toolId] });
+              queryClient.invalidateQueries({ queryKey: ["/api/tools"] });
+            }
+          } catch {}
+        }
+      }
+    } catch (err) {
+      setRegenMessage("Regeneration failed.");
+    } finally {
+      setRegenerating(false);
+      setRegenMessage(null);
+    }
+  }, []);
 
   const startEdit = useCallback((tool: ToolWithCategory) => {
     setEditData({
@@ -503,14 +540,25 @@ export default function ToolDetail() {
                   </Badge>
                 )}
                 {admin && !editing && (
-                  <button
-                    onClick={() => startEdit(tool)}
-                    className="flex items-center gap-1.5 px-3 py-1.5 rounded-lg border border-primary/30 bg-primary/5 hover:bg-primary/10 text-primary transition-colors ml-auto text-sm font-medium"
-                    data-testid="button-edit-tool"
-                  >
-                    <Pencil className="w-4 h-4" />
-                    Edit
-                  </button>
+                  <div className="flex items-center gap-2 ml-auto">
+                    <button
+                      onClick={() => handleRegenerate(tool.id)}
+                      disabled={regenerating}
+                      className="flex items-center gap-1.5 px-3 py-1.5 rounded-lg border border-orange-400/30 bg-orange-400/5 hover:bg-orange-400/10 text-orange-500 transition-colors text-sm font-medium disabled:opacity-60 disabled:cursor-not-allowed"
+                      title={regenerating ? (regenMessage ?? "Regenerating...") : "Regenerate tool data with AI"}
+                    >
+                      <RefreshCw className={`w-4 h-4 ${regenerating ? "animate-spin" : ""}`} />
+                      {regenerating ? (regenMessage ?? "Regenerating...") : "Regenerate"}
+                    </button>
+                    <button
+                      onClick={() => startEdit(tool)}
+                      className="flex items-center gap-1.5 px-3 py-1.5 rounded-lg border border-primary/30 bg-primary/5 hover:bg-primary/10 text-primary transition-colors text-sm font-medium"
+                      data-testid="button-edit-tool"
+                    >
+                      <Pencil className="w-4 h-4" />
+                      Edit
+                    </button>
+                  </div>
                 )}
                 {editing && (
                   <div className="flex items-center gap-2 ml-auto">
