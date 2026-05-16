@@ -7,6 +7,7 @@ import { callWithRetry } from "./ai-retry";
 import { getKeywordMetrics, volumeToUpvotes, isSeRankingConfigured } from "./seranking";
 import {
   DESCRIPTION_RULES,
+  HUMAN_TOUCH_RULES,
   PRICING_DETAILS_RULES,
   FORBIDDEN_DESCRIPTION_PHRASES,
   FORBIDDEN_PRICING_PHRASES,
@@ -400,6 +401,8 @@ async function step2_generateContent(
 
 ${DESCRIPTION_RULES}
 
+${HUMAN_TOUCH_RULES}
+
 ${PRICING_DETAILS_RULES}
 
 DATA PRIORITY: When scraped pricing data is provided, use those exact prices and plan names. Do not substitute with information from your training data. If the scraped data conflicts with what you know, trust the scraped data — it is current. Extract features and product details from the scraped website content when available.
@@ -444,10 +447,11 @@ BAD DESCRIPTION EXAMPLES (never write like these):
 - "The credit system is where it gets frustrating though."
 These are REVIEWS with opinions. You are writing a LISTING, not a review.
 
-GOOD DESCRIPTION EXAMPLES (write like these):
-- "Claude is an AI assistant for writing, coding, and analysis. It runs on web, desktop, iOS, and Android, and connects to Slack, Google Workspace, and Chrome."
-- "GitHub Copilot suggests code as you type. It works across popular languages and IDEs, handles autocomplete, and includes a chat feature for questions about your code."
-These are FACTUAL DESCRIPTIONS that explain what the tool does without evaluating it.
+GOOD DESCRIPTION EXAMPLES (write like these — factual, conversational, with concrete specifics):
+- "Claude is an AI assistant for writing, coding, and analysis. It runs on web, desktop, iOS, and Android, and connects to Slack, Google Workspace, and Chrome. You can upload PDFs, images, and CSVs into a chat for it to work through."
+- "GitHub Copilot suggests code as you type inside VS Code, JetBrains IDEs, Neovim, and Visual Studio. It supports most popular languages, handles inline autocomplete, and has a chat panel where you can ask about your repo."
+- "Linear is a project tracker for software teams. It runs in the browser and as a Mac, Windows, and iOS app, connects to GitHub, GitLab, Slack, and Figma, and lets you turn issues into branches with a single command."
+These are FACTUAL DESCRIPTIONS that explain what the tool does, name real integrations and platforms, use contractions, and never evaluate it.
 
 DESCRIPTION: Follow DESCRIPTION RULES above exactly. Describe what the tool does, who it's for, how it helps. No opinions, no criticisms, no pricing.
 TAGLINE: Under 60 chars. No pricing mentions.
@@ -1085,8 +1089,16 @@ FOR TYPE B ("other") questions:
 - Set "video" to null
 
 UNIVERSAL RULES:
-- No em dashes, no "Absolutely"/"Certainly"/"Sure"
+- No em dashes, no "Absolutely"/"Certainly"/"Sure", no "Great question"
 - Only state facts you can verify via Google Search
+
+VOICE — write like someone who has actually used the tool:
+- Use contractions naturally ("it's", "you'll", "doesn't", "won't")
+- For TYPE B answers, a measured first-hand framing is encouraged where it fits — phrases like "in practice", "what you'll notice", "in day-to-day use" make the answer feel real. Don't overuse them; one per FAQ at most.
+- TYPE A how-to answers stay structured exactly as specified above (intro line, ## headings, numbered steps, bold UI labels). Don't add first-hand framing to step lists.
+- Name concrete specifics where they help: real integrations, file formats, model names, OS/platform, button labels. "Works with Slack and Notion" beats "integrates with popular apps".
+- AVOID AI-tell phrases: "leverage", "robust", "seamless", "harness", "elevate", "unlock", "empower", "in today's fast-paced world", "Whether you're X or Y".
+- Vary sentence length. Mix one short sentence with one longer, more specific one.
 
 OUTPUT: Return ONLY the JSON array, no text before or after:
 [{"q":"...","a":"<structured markdown OR prose>","video":{"url":"<youtube URL>","title":"<title>"} or null},...]`;
@@ -1225,6 +1237,14 @@ FOR TYPE B ("other") questions:
 UNIVERSAL RULES for all answers:
 - No em dashes, no "Absolutely"/"Certainly"/"Sure", no "Great question"
 - Only state facts you can verify via Google Search
+
+VOICE — write like someone who has actually used the tool:
+- Use contractions naturally ("it's", "you'll", "doesn't", "won't")
+- For TYPE B answers, a measured first-hand framing is encouraged where it fits — phrases like "in practice", "what you'll notice", "in day-to-day use" make the answer feel real. Don't overuse them; one per FAQ at most.
+- TYPE A how-to answers stay structured exactly as specified above (intro line, ## headings, numbered steps, bold UI labels). Don't add first-hand framing to step lists.
+- Name concrete specifics where they help: real integrations, file formats, model names, OS/platform, button labels. "Works with Slack and Notion" beats "integrates with popular apps".
+- AVOID AI-tell phrases: "leverage", "robust", "seamless", "harness", "elevate", "unlock", "empower", "in today's fast-paced world", "Whether you're X or Y".
+- Vary sentence length. Mix one short sentence with one longer, more specific one.
 
 OUTPUT: Return ONLY a JSON array with one object per question in the same order, no text before or after:
 [{"q":"<rewritten, grammatical question from STEP 1>","a":"<structured markdown OR prose>","video":{"url":"<youtube URL>","title":"<title>"} or null},...]`;

@@ -16,6 +16,27 @@ DESCRIPTION — ABSOLUTE RULES (check every word before finalizing):
 4. Do not evaluate quality. Do not use "powerful", "best", "leading", "game-changing".
 `;
 
+export const HUMAN_TOUCH_RULES = `
+HUMAN TOUCH — write so it sounds like a real person who has used the tool, not a model:
+1. CONVERSATIONAL TONE
+   - Use contractions naturally: "it's", "you'll", "doesn't", "won't" (not "it is", "you will", "does not")
+   - Vary sentence length: mix one short punchy sentence with one longer, more detailed one
+   - Light asymmetry is fine — not every sentence needs to be the same shape
+   - Write for a reader: "You can use it to..." not "The platform enables users to..."
+2. CONCRETE SPECIFICS (every description must include at least one)
+   - Name actual integrations, file formats, models, languages, or workflows ("works with Slack and Notion", "exports to PDF and DOCX", "supports Python and TypeScript", "GPT-4o and Claude under the hood")
+   - Prefer one real specific over three vague capabilities ("syncs with Google Calendar" beats "integrates with calendar apps")
+3. AI-TELL PHRASES TO AVOID (in addition to existing forbidden list)
+   - No "in today's fast-paced world", "in the digital age", "leverage", "robust", "seamless", "harness", "elevate", "unlock", "empower"
+   - No "Whether you're X or Y" sentence openers
+   - No tricolons ("X, Y, and Z" lists where every item is a vague abstraction like "speed, accuracy, and ease")
+4. BEFORE / AFTER
+   - BAD:  "Notion is a powerful all-in-one workspace that empowers users to seamlessly manage their notes, tasks, and projects."
+   - GOOD: "Notion is a workspace that holds your notes, docs, and project boards in one place. It works on web, Mac, Windows, iOS, and Android, and connects to Slack, Google Drive, and GitHub."
+   - BAD:  "Figma enables teams to collaboratively design beautiful interfaces in real-time."
+   - GOOD: "Figma is a browser-based design tool. Multiple people can edit the same file at once, leave comments, and hand off specs to developers without exporting anything."
+`;
+
 export const PRICING_DETAILS_RULES = `
 PRICING DETAILS — ABSOLUTE RULES:
 1. FORBIDDEN phrases (never write these): "pricing not listed", "not listed",
