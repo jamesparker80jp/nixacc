@@ -106,7 +106,7 @@ export interface GeneratedToolData {
   features: string[];
   pros: string[];
   cons: string[];
-  faq: GeneratedFAQ[];
+  faq?: GeneratedFAQ[];
   useCases: string[];
   specificCategories: string[];
 
@@ -1528,7 +1528,6 @@ export async function generateToolFromDomain(
     features: Array.isArray(parsed.features) ? parsed.features.map(String) : [],
     pros,
     cons,
-    faq: [],
     useCases: Array.isArray(parsed.useCases) ? parsed.useCases.map(String) : [],
     specificCategories: sortedTags,
 
@@ -1650,7 +1649,6 @@ export async function generateToolFromRawContent(
     features: Array.isArray(parsed.features) ? parsed.features.map(String) : [],
     pros: rawPros,
     cons: rawCons,
-    faq: [],
     useCases: Array.isArray(parsed.useCases) ? parsed.useCases.map(String) : [],
     specificCategories: sortedTags,
     categorySlug,
