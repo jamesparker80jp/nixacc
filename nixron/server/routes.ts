@@ -1388,8 +1388,33 @@ Return ONLY valid JSON.`,
       if (isNaN(id)) return res.status(400).json({ error: "Invalid tool ID" });
       const tool = await storage.getToolById(id);
       if (!tool) return res.status(404).json({ error: "Tool not found" });
-      await storage.updateTool(id, { faq: null });
+      const updatedTool = await storage.updateTool(id, { faq: null });
       res.json({ success: true });
+
+      // Fire-and-forget: re-translate without FAQ so localized content stays consistent
+      setImmediate(async () => {
+        try {
+          const { translateTool, SUPPORTED_LOCALES } = await import("./translator");
+          const translations = await translateTool({
+            name: updatedTool.name,
+            tagline: updatedTool.tagline,
+            description: updatedTool.description,
+            features: updatedTool.features as string[] | null,
+            pros: updatedTool.pros as string[] | null,
+            cons: updatedTool.cons as string[] | null,
+            useCases: updatedTool.useCases as string[] | null,
+            pricingDetails: updatedTool.pricingDetails as string | null,
+            faq: null,
+            specificCategories: updatedTool.specificCategories as string[] | null,
+          }, [...SUPPORTED_LOCALES] as any);
+          if (Object.keys(translations).length > 0) {
+            await storage.updateToolTranslations(id, translations);
+            console.log(`[faq] Re-translated tool "${updatedTool.name}" after FAQ clear`);
+          }
+        } catch (trErr) {
+          console.error(`[faq] Auto re-translate after clear failed for tool ${id}:`, trErr);
+        }
+      });
     } catch (error) {
       console.error("Error clearing FAQ:", error);
       res.status(500).json({ error: "Failed to clear FAQ" });

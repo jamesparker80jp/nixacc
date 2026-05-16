@@ -1494,7 +1494,7 @@ function ExistingToolRow({
                   className="w-full text-sm border border-border rounded-md px-3 py-2 bg-background focus:outline-none focus:ring-1 focus:ring-violet-400 resize-none"
                   rows={7}
                   autoFocus
-                  placeholder={"How does Notion AI compare to ChatGPT?\nIs Notion AI free to use?\nDoes Notion AI support multiple languages?\nHow to use Notion AI for writing?"}
+                  placeholder={"Paste your questions here, one per line\n\nHow does Notion AI compare to ChatGPT?\nIs Notion AI free to use?\nDoes Notion AI support multiple languages?"}
                   value={faqText}
                   onChange={(e) => setFaqText(e.target.value)}
                   disabled={isGeneratingFaq}
