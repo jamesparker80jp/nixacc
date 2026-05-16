@@ -449,8 +449,8 @@ These are REVIEWS with opinions. You are writing a LISTING, not a review.
 
 GOOD DESCRIPTION EXAMPLES (write like these — factual, conversational, with concrete specifics):
 - "Claude is an AI assistant for writing, coding, and analysis. It runs on web, desktop, iOS, and Android, and connects to Slack, Google Workspace, and Chrome. You can upload PDFs, images, and CSVs into a chat for it to work through."
-- "GitHub Copilot suggests code as you type inside VS Code, JetBrains IDEs, Neovim, and Visual Studio. It supports most popular languages, handles inline autocomplete, and has a chat panel where you can ask about your repo."
-- "Linear is a project tracker for software teams. It runs in the browser and as a Mac, Windows, and iOS app, connects to GitHub, GitLab, Slack, and Figma, and lets you turn issues into branches with a single command."
+- "GitHub Copilot suggests code as you type inside VS Code, JetBrains IDEs, Neovim, and Visual Studio. It supports most popular languages, handles inline autocomplete, and there's a chat panel where you can ask about your repo."
+- "Linear is a project tracker for software teams. It's available in the browser and as a Mac, Windows, and iOS app, connects to GitHub, GitLab, Slack, and Figma, and lets you turn issues into branches with a single command."
 These are FACTUAL DESCRIPTIONS that explain what the tool does, name real integrations and platforms, use contractions, and never evaluate it.
 
 DESCRIPTION: Follow DESCRIPTION RULES above exactly. Describe what the tool does, who it's for, how it helps. No opinions, no criticisms, no pricing.

@@ -17,12 +17,12 @@ DESCRIPTION — ABSOLUTE RULES (check every word before finalizing):
 `;
 
 export const HUMAN_TOUCH_RULES = `
-HUMAN TOUCH — write so it sounds like a real person who has used the tool, not a model:
-1. CONVERSATIONAL TONE
-   - Use contractions naturally: "it's", "you'll", "doesn't", "won't" (not "it is", "you will", "does not")
+HUMAN TOUCH — for the DESCRIPTION field only: keep it third-person and factual (a directory listing, not a review or first-person account), but make the prose feel written by a person, not a model. NEVER write the description in first person ("I", "we", "our"), and do not narrate personal experience ("in practice", "what you'll notice") inside the description — those are reserved for FAQ answers.
+1. CONVERSATIONAL TONE (still third-person)
+   - Use contractions naturally where they fit: "it's", "doesn't", "won't" — these read as human even in third-person prose
+   - Second-person "you" is OK when describing what the user can do with the tool ("you can upload PDFs"); first-person is not
    - Vary sentence length: mix one short punchy sentence with one longer, more detailed one
    - Light asymmetry is fine — not every sentence needs to be the same shape
-   - Write for a reader: "You can use it to..." not "The platform enables users to..."
 2. CONCRETE SPECIFICS (every description must include at least one)
    - Name actual integrations, file formats, models, languages, or workflows ("works with Slack and Notion", "exports to PDF and DOCX", "supports Python and TypeScript", "GPT-4o and Claude under the hood")
    - Prefer one real specific over three vague capabilities ("syncs with Google Calendar" beats "integrates with calendar apps")
