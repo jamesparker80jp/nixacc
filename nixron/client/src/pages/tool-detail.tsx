@@ -153,7 +153,16 @@ function FaqSection({ tool }: { tool: ToolWithCategory }) {
     if (!rawFaq) return [];
     try {
       const parsed = JSON.parse(rawFaq);
-      if (Array.isArray(parsed)) return parsed.filter(i => i?.q && i?.a);
+      if (Array.isArray(parsed)) {
+        const seen = new Set<string>();
+        return parsed.filter(i => {
+          if (!i?.q || !i?.a) return false;
+          const key = String(i.q).toLowerCase().trim();
+          if (seen.has(key)) return false;
+          seen.add(key);
+          return true;
+        });
+      }
     } catch {}
     return [];
   }, [rawFaq]);

@@ -1120,6 +1120,15 @@ Return a JSON array, one object per line, no extra text:
       }
     }
 
+    // Deduplicate by question text
+    const seenQuestions = new Set<string>();
+    faqs = faqs.filter(f => {
+      const key = f.q.toLowerCase().trim();
+      if (seenQuestions.has(key)) return false;
+      seenQuestions.add(key);
+      return true;
+    });
+
     if (faqs.length === 0) {
       console.warn("[faq] Could not parse any FAQ items from:", raw.slice(0, 300));
     }
