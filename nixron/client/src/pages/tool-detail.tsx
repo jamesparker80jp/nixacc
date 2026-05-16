@@ -313,8 +313,8 @@ export default function ToolDetail() {
             const evt = JSON.parse(line.slice(6));
             if (evt.message) setRegenMessage(evt.message);
             if (evt.type === "done") {
-              queryClient.invalidateQueries({ queryKey: ["/api/tools", toolId] });
-              queryClient.invalidateQueries({ queryKey: ["/api/tools"] });
+              queryClient.invalidateQueries({ queryKey: ["/api/tools", params.slug, locale ?? "en"] });
+              queryClient.invalidateQueries({ queryKey: ["/api/tools", params.slug, "related", locale ?? "en"] });
             }
           } catch {}
         }
@@ -325,7 +325,7 @@ export default function ToolDetail() {
       setRegenerating(false);
       setRegenMessage(null);
     }
-  }, []);
+  }, [params.slug, locale]);
 
   const startEdit = useCallback((tool: ToolWithCategory) => {
     setEditData({
