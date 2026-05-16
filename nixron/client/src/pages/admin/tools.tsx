@@ -899,6 +899,12 @@ function ExistingToolRow({
   };
 
   const handleDiscardFaq = () => {
+    if (faqPreview && faqPreview.length > 0) {
+      const ok = window.confirm(
+        `Discard ${faqPreview.length} generated answer${faqPreview.length === 1 ? "" : "s"}? This cannot be undone.`
+      );
+      if (!ok) return;
+    }
     setFaqPreview(null);
     setFaqEditingIndex(null);
     setFaqEditingText("");
