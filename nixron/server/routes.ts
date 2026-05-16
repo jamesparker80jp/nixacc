@@ -1354,6 +1354,42 @@ Return ONLY valid JSON.`,
     }
   });
 
+  app.post("/api/admin/tools/:id/generate-faq/single", async (req, res) => {
+    try {
+      const id = parseInt(req.params.id);
+      if (isNaN(id)) return res.status(400).json({ error: "Invalid tool ID" });
+
+      const tool = await storage.getToolById(id);
+      if (!tool) return res.status(404).json({ error: "Tool not found" });
+
+      const { question } = req.body as { question?: string };
+      if (!question || typeof question !== "string" || !question.trim()) {
+        return res.status(400).json({ error: "question is required" });
+      }
+
+      const { stepFAQ_fromQuestions } = await import("./ai-tool-generator");
+      const domain = tool.websiteUrl
+        ? tool.websiteUrl.replace(/^https?:\/\//, "").replace(/\/+$/, "")
+        : tool.slug;
+
+      const faqs = await stepFAQ_fromQuestions(
+        tool.name,
+        domain,
+        tool.description || "",
+        [question.trim()]
+      );
+
+      if (faqs.length === 0) {
+        return res.status(500).json({ error: "AI returned no answer. Try again." });
+      }
+
+      res.json({ faq: faqs[0] });
+    } catch (error) {
+      console.error("Error regenerating single FAQ:", error);
+      res.status(500).json({ error: "Failed to regenerate FAQ answer" });
+    }
+  });
+
   app.put("/api/admin/tools/:id/faq", async (req, res) => {
     try {
       const id = parseInt(req.params.id);

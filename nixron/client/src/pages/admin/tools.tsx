@@ -723,6 +723,7 @@ function ExistingToolRow({
   const [faqEditingIndex, setFaqEditingIndex] = useState<number | null>(null);
   const [faqEditingText, setFaqEditingText] = useState("");
   const [isSavingFaqItem, setIsSavingFaqItem] = useState(false);
+  const [faqRegeneratingIndex, setFaqRegeneratingIndex] = useState<number | null>(null);
   const existingFaq = useMemo(() => {
     if (!tool.faq) return null;
     try { return JSON.parse(tool.faq as string) as Array<{ q: string; a: string; video?: { url: string; title: string } | null }>; }
@@ -895,6 +896,32 @@ function ExistingToolRow({
       toast({ title: "Save failed", description: err instanceof Error ? err.message : "Unknown error", variant: "destructive" });
     } finally {
       setIsSavingFaq(false);
+    }
+  };
+
+  const handleRegenerateFaqItem = async (index: number) => {
+    if (!faqPreview || !faqPreview[index]) return;
+    const question = faqPreview[index].q;
+    setFaqRegeneratingIndex(index);
+    try {
+      const res = await fetch(`/api/admin/tools/${tool.id}/generate-faq/single`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ question }),
+      });
+      const data = await res.json();
+      if (!res.ok) throw new Error(data?.error || "Failed");
+      setFaqPreview((prev) => {
+        if (!prev) return prev;
+        const next = [...prev];
+        next[index] = data.faq;
+        return next;
+      });
+      toast({ title: "Answer re-generated" });
+    } catch (err) {
+      toast({ title: "Re-generation failed", description: err instanceof Error ? err.message : "Unknown error", variant: "destructive" });
+    } finally {
+      setFaqRegeneratingIndex(null);
     }
   };
 
@@ -1727,21 +1754,38 @@ function ExistingToolRow({
                 <div className="max-h-[60vh] overflow-y-auto rounded-lg border border-border/60 divide-y divide-border/60">
                   {faqPreview.map((item, i) => {
                     const isEditing = faqEditingIndex === i;
+                    const isRegenerating = faqRegeneratingIndex === i;
+                    const anyRegenerating = faqRegeneratingIndex !== null;
+                    const anyEditing = faqEditingIndex !== null;
                     const isMarkdown = !isEditing && (/^#{1,3}\s/m.test(item.a) || /^\d+\.\s/m.test(item.a) || /^[-*]\s/m.test(item.a));
                     return (
                       <div key={i} className="px-4 py-3.5 space-y-2">
                         <div className="flex items-start justify-between gap-2">
                           <p className="text-sm font-medium text-foreground leading-snug">{item.q}</p>
                           {!isEditing && (
-                            <button
-                              className="flex-shrink-0 flex items-center gap-1 text-xs text-muted-foreground hover:text-violet-500 transition-colors mt-0.5"
-                              onClick={() => { setFaqEditingIndex(i); setFaqEditingText(item.a); }}
-                              disabled={isSavingFaq}
-                              data-testid={`button-edit-preview-faq-${tool.slug}-${i}`}
-                            >
-                              <Pencil className="w-3 h-3" />
-                              Edit
-                            </button>
+                            <div className="flex-shrink-0 flex items-center gap-3 mt-0.5">
+                              <button
+                                type="button"
+                                className="flex items-center gap-1 text-xs text-muted-foreground hover:text-violet-500 transition-colors disabled:opacity-50 disabled:cursor-not-allowed"
+                                onClick={() => handleRegenerateFaqItem(i)}
+                                disabled={anyRegenerating || anyEditing || isSavingFaq}
+                                title="Re-generate this answer"
+                                data-testid={`button-regenerate-faq-preview-${tool.slug}-${i}`}
+                              >
+                                {isRegenerating ? <Loader2 className="w-3 h-3 animate-spin" /> : <RefreshCw className="w-3 h-3" />}
+                                {isRegenerating ? "Re-generating…" : "Re-generate"}
+                              </button>
+                              <button
+                                type="button"
+                                className="flex items-center gap-1 text-xs text-muted-foreground hover:text-violet-500 transition-colors disabled:opacity-50 disabled:cursor-not-allowed"
+                                onClick={() => { setFaqEditingIndex(i); setFaqEditingText(item.a); }}
+                                disabled={isSavingFaq || anyRegenerating}
+                                data-testid={`button-edit-preview-faq-${tool.slug}-${i}`}
+                              >
+                                <Pencil className="w-3 h-3" />
+                                Edit
+                              </button>
+                            </div>
                           )}
                         </div>
                         {isEditing ? (
