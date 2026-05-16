@@ -836,6 +836,8 @@ function ExistingToolRow({
     setIsGeneratingFaq(true);
     setFaqPreview(null);
     setFaqResult(null);
+    setFaqEditingIndex(null);
+    setFaqEditingText("");
     try {
       const res = await fetch(`/api/admin/tools/${tool.id}/generate-faq/preview`, {
         method: "POST",
@@ -1838,7 +1840,7 @@ function ExistingToolRow({
                     size="sm"
                     variant="outline"
                     className="h-8 text-xs gap-1.5"
-                    onClick={() => setFaqRegenMode(true)}
+                    onClick={() => { setFaqRegenMode(true); setFaqEditingIndex(null); setFaqEditingText(""); }}
                     disabled={isSavingFaqItem}
                     data-testid={`button-regen-faq-${tool.slug}`}
                   >
