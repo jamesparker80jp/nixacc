@@ -112,6 +112,68 @@ export interface ToolTranslationInput {
   specificCategories?: string[] | null;
 }
 
+export async function translateFaqOnly(
+  toolName: string,
+  faqJson: string,
+  targetLocales: SupportedLocale[] = [...SUPPORTED_LOCALES]
+): Promise<Record<string, { faq: string }>> {
+  const results: Record<string, { faq: string }> = {};
+
+  let faqArray: unknown;
+  try {
+    faqArray = JSON.parse(faqJson);
+  } catch {
+    return results;
+  }
+  if (!Array.isArray(faqArray) || faqArray.length === 0) return results;
+
+  for (const locale of targetLocales) {
+    const languageInstruction = LOCALE_INSTRUCTIONS[locale];
+    try {
+      const systemPrompt = `Translate the provided FAQ array for an AI tool into ${languageInstruction}. Keep technical terms in English where everyone knows them (AI, API, brand names). Preserve any markdown formatting in the answers exactly (## headings, **bold**, numbered/bullet lists, line breaks). Preserve any "video" objects unchanged (do not translate URLs). Return ONLY a JSON array with the same length, each item shaped {"q":"...","a":"...","video":{...} or null}.
+
+The original is written casually. The translation should sound like a native ${languageInstruction} speaker typed it. Keep the casual tone and simple words. Don't make it more formal.
+
+NEVER use em dashes anywhere. Use commas, periods, or start a new sentence instead.`;
+
+      const userPrompt = `Translate the FAQ for the tool "${toolName}" into ${languageInstruction}:\n\n${JSON.stringify(faqArray, null, 2)}\n\nReturn ONLY the JSON array, same length, same item shape.`;
+
+      const response = await callWithRetry(() => getAnthropic().messages.create({
+        model: "claude-sonnet-4-6",
+        max_tokens: 4096,
+        temperature: 0.3,
+        system: systemPrompt,
+        messages: [{ role: "user", content: userPrompt }],
+      }), `faq-only translation (${locale})`);
+
+      const respTextBlock = response.content.find((b: { type: string }) => b.type === "text");
+      const content = respTextBlock && respTextBlock.type === "text" ? (respTextBlock as { type: "text"; text: string }).text.trim() : null;
+      if (!content) continue;
+      const parsed = JSON.parse(stripCodeFences(content));
+      const sourceLen = (faqArray as unknown[]).length;
+      if (!Array.isArray(parsed) || parsed.length !== sourceLen) {
+        console.warn(`[faq-only translation] ${locale}: array length mismatch (got ${Array.isArray(parsed) ? parsed.length : "non-array"}, expected ${sourceLen}) — skipping locale`);
+        continue;
+      }
+      const valid = parsed.every((item) =>
+        item && typeof item === "object" &&
+        typeof (item as any).q === "string" &&
+        typeof (item as any).a === "string" &&
+        ((item as any).video == null || (typeof (item as any).video === "object" && typeof (item as any).video.url === "string" && typeof (item as any).video.title === "string"))
+      );
+      if (!valid) {
+        console.warn(`[faq-only translation] ${locale}: invalid item shape — skipping locale`);
+        continue;
+      }
+      results[locale] = { faq: JSON.stringify(parsed) };
+    } catch (err) {
+      console.error(`FAQ-only translation failed for locale ${locale}:`, err);
+    }
+  }
+
+  return results;
+}
+
 export async function translateTool(
   toolNameOrInput: string | ToolTranslationInput,
   tagline?: string,

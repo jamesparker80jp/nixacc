@@ -1352,28 +1352,17 @@ Return ONLY valid JSON.`,
 
       res.json({ faq: faqs, count: faqs.length });
 
-      // Fire-and-forget: re-translate the tool with the new FAQ content
+      // Fire-and-forget: translate ONLY the FAQ and merge into existing translations
       setImmediate(async () => {
         try {
-          const { translateTool, SUPPORTED_LOCALES } = await import("./translator");
-          const translations = await translateTool({
-            name: updatedTool.name,
-            tagline: updatedTool.tagline,
-            description: updatedTool.description,
-            features: updatedTool.features as string[] | null,
-            pros: updatedTool.pros as string[] | null,
-            cons: updatedTool.cons as string[] | null,
-            useCases: updatedTool.useCases as string[] | null,
-            pricingDetails: updatedTool.pricingDetails as string | null,
-            faq: faqJson,
-            specificCategories: updatedTool.specificCategories as string[] | null,
-          }, [...SUPPORTED_LOCALES] as any);
-          if (Object.keys(translations).length > 0) {
-            await storage.updateToolTranslations(id, translations);
-            console.log(`[faq] Re-translated tool "${updatedTool.name}" after FAQ update`);
+          const { translateFaqOnly, SUPPORTED_LOCALES } = await import("./translator");
+          const faqTranslations = await translateFaqOnly(updatedTool.name, faqJson, [...SUPPORTED_LOCALES] as any);
+          if (Object.keys(faqTranslations).length > 0) {
+            await storage.mergeToolTranslations(id, faqTranslations);
+            console.log(`[faq] Translated FAQ-only for tool "${updatedTool.name}" into ${Object.keys(faqTranslations).length} locale(s)`);
           }
         } catch (trErr) {
-          console.error(`[faq] Auto re-translate failed for tool ${id}:`, trErr);
+          console.error(`[faq] FAQ-only translate failed for tool ${id}:`, trErr);
         }
       });
     } catch (error) {
@@ -1391,28 +1380,16 @@ Return ONLY valid JSON.`,
       const updatedTool = await storage.updateTool(id, { faq: null });
       res.json({ success: true });
 
-      // Fire-and-forget: re-translate without FAQ so localized content stays consistent
+      // Drop FAQ from each locale's translations without touching the other fields (no AI call needed)
       setImmediate(async () => {
         try {
-          const { translateTool, SUPPORTED_LOCALES } = await import("./translator");
-          const translations = await translateTool({
-            name: updatedTool.name,
-            tagline: updatedTool.tagline,
-            description: updatedTool.description,
-            features: updatedTool.features as string[] | null,
-            pros: updatedTool.pros as string[] | null,
-            cons: updatedTool.cons as string[] | null,
-            useCases: updatedTool.useCases as string[] | null,
-            pricingDetails: updatedTool.pricingDetails as string | null,
-            faq: null,
-            specificCategories: updatedTool.specificCategories as string[] | null,
-          }, [...SUPPORTED_LOCALES] as any);
-          if (Object.keys(translations).length > 0) {
-            await storage.updateToolTranslations(id, translations);
-            console.log(`[faq] Re-translated tool "${updatedTool.name}" after FAQ clear`);
-          }
+          const { SUPPORTED_LOCALES } = await import("./translator");
+          const partial: Record<string, { faq: null }> = {};
+          for (const locale of SUPPORTED_LOCALES) partial[locale] = { faq: null };
+          await storage.mergeToolTranslations(id, partial);
+          console.log(`[faq] Cleared FAQ from translations for tool "${updatedTool.name}"`);
         } catch (trErr) {
-          console.error(`[faq] Auto re-translate after clear failed for tool ${id}:`, trErr);
+          console.error(`[faq] Clearing FAQ translations failed for tool ${id}:`, trErr);
         }
       });
     } catch (error) {

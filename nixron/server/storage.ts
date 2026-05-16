@@ -30,6 +30,7 @@ export interface IStorage {
   createTool(data: InsertTool): Promise<Tool>;
   updateTool(id: number, data: Partial<InsertTool>): Promise<Tool | undefined>;
   updateToolTranslations(id: number, translations: Record<string, { tagline: string; description: string }>): Promise<Tool | undefined>;
+  mergeToolTranslations(id: number, partial: Record<string, Partial<{ tagline: string; description: string; features: string[]; pros: string[]; cons: string[]; useCases: string[]; pricingDetails: string; faq: string | null; specificCategories: string[] }>>): Promise<Tool | undefined>;
   updateCategoryTranslations(id: number, translations: Record<string, CategoryTranslation>): Promise<Category | undefined>;
   deleteTool(id: number): Promise<boolean>;
   upvoteTool(toolId: number, sessionId: string): Promise<{ upvotes: number; alreadyVoted: boolean }>;
@@ -208,6 +209,30 @@ export class DatabaseStorage implements IStorage {
 
   async updateToolTranslations(id: number, translations: Record<string, { tagline: string; description: string }>): Promise<Tool | undefined> {
     const [tool] = await db.update(tools).set({ translations }).where(eq(tools.id, id)).returning();
+    return tool;
+  }
+
+  async mergeToolTranslations(
+    id: number,
+    partial: Record<string, Partial<{ tagline: string; description: string; features: string[]; pros: string[]; cons: string[]; useCases: string[]; pricingDetails: string; faq: string | null; specificCategories: string[] }>>
+  ): Promise<Tool | undefined> {
+    const existing = await this.getToolById(id);
+    if (!existing) return undefined;
+    const current = (existing.translations ?? {}) as Record<string, Record<string, unknown>>;
+    const merged: Record<string, Record<string, unknown>> = { ...current };
+    for (const [locale, patch] of Object.entries(partial)) {
+      const prev = merged[locale] ?? {};
+      const next: Record<string, unknown> = { ...prev };
+      for (const [key, value] of Object.entries(patch)) {
+        if (value === null) {
+          delete next[key];
+        } else if (value !== undefined) {
+          next[key] = value;
+        }
+      }
+      merged[locale] = next;
+    }
+    const [tool] = await db.update(tools).set({ translations: merged as any }).where(eq(tools.id, id)).returning();
     return tool;
   }
 

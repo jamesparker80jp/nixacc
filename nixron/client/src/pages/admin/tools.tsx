@@ -717,7 +717,7 @@ function ExistingToolRow({
       setFaqText("");
       queryClient.invalidateQueries({ queryKey: ["/api/tools"] });
       queryClient.invalidateQueries({ queryKey: ["/api/tools", "admin"] });
-      toast({ title: "FAQ generated", description: `${data.count} question${data.count === 1 ? "" : "s"} answered and saved.` });
+      toast({ title: "FAQ generated", description: `${data.count} question${data.count === 1 ? "" : "s"} answered and saved. Translating FAQ in the background…` });
     } catch (err) {
       toast({ title: "FAQ generation failed", description: err instanceof Error ? err.message : "Unknown error", variant: "destructive" });
     } finally {
