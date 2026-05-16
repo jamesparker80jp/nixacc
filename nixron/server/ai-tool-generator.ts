@@ -1040,25 +1040,26 @@ export async function stepFAQ_generate(
     });
 
     const featureList = features.slice(0, 5).join(", ");
-    const prompt = `Use your search access to find real questions that users ask about "${toolName}" (${domain}) on Reddit, Product Hunt, Hacker News, Google "People Also Ask", and tech forums. Focus on recurring pain points, compatibility questions, privacy concerns, practical limits, and comparisons with competitors.
+    const prompt = `Search Google for the People Also Ask questions and common search queries that appear when people look up "${toolName}" (${domain}). Search for question patterns like: "${toolName} vs", "is ${toolName} worth it", "does ${toolName} have API", "how to use ${toolName}", "${toolName} alternatives", "${toolName} GDPR", "${toolName} free", "${toolName} review".
 
-Then output a JSON array of 5-6 FAQ entries based on what you found. Each answer should be 2-4 sentences, factual, specific, and focused on solving the user's actual problem.
+Select 5-6 questions that real people search on Google and that have clear, factual answers. Cover a spread of intent types across your selection: at least one comparison or alternative, one how-to, one limitation or gotcha, one integration or API question, and one privacy/compliance or use-case question.
 
-ALREADY COVERED on the page — do NOT repeat these topics:
+ALREADY ON THE PAGE — skip any question that overlaps with these:
 - Description: ${description.slice(0, 300)}
 - Features: ${featureList}
 - Pricing: ${pricingDetails.slice(0, 150)}
 
-RULES:
-- No questions about pricing or cost
-- No "What is ${toolName}?" or "What does ${toolName} do?"
-- No questions about the features listed above
-- Questions must be natural search queries (e.g. "Does ${toolName} have an API?", "Is ${toolName} GDPR compliant?")
-- Answers: factual and specific, 2-4 sentences, plain language
-- No em dashes, no "Absolutely"/"Certainly"/"Sure" openers
-- Skip any question you cannot answer with confidence
+QUESTION FORMAT:
+- Phrase each question exactly as someone would type it into Google (short, keyword-rich, direct)
+- No pricing questions, no "What is ${toolName}?", no questions about features already listed above
+- Skip any question you cannot answer with verified facts
 
-OUTPUT: Return ONLY the JSON array below, with no text before or after it:
+ANSWER FORMAT:
+- Sentence 1: direct, standalone answer to the question (featured-snippet style)
+- Sentences 2-3: supporting context, specifics, or a useful follow-up detail
+- Plain language, no em dashes, no "Absolutely"/"Certainly"/"Sure"
+
+OUTPUT: Return ONLY the JSON array, no text before or after:
 [{"q":"...","a":"..."},{"q":"...","a":"..."},{"q":"...","a":"..."},{"q":"...","a":"..."},{"q":"...","a":"..."}]`;
 
     const response = await callWithRetry(async () => {
