@@ -1055,11 +1055,19 @@ QUESTION FORMAT:
 - No pricing questions, no "What is ${toolName}?", no questions about features already listed above
 - Skip any question you cannot answer with verified facts
 
-STEP 1 — Classify each question:
+STEP 1 — Rewrite each question so it reads like a real, grammatical FAQ heading:
+- Capitalize properly (sentence case, plus proper nouns and brand names like "${toolName}")
+- Fix grammar, spacing, and obvious typos
+- Add a question mark at the end (and only one)
+- Add small filler words ("the", "a", "is", "I", "my") where the keyword phrasing skipped them, so it reads naturally — e.g. "how to cancel dreamface subscription" -> "How do I cancel my Dreamface subscription?", "is dreamface app safe" -> "Is the Dreamface app safe?"
+- Do NOT change the meaning, do NOT swap to a different question, do NOT translate
+- Keep it concise (usually under 12 words)
+
+STEP 2 — Classify each (rewritten) question:
 - TYPE A "how to": starts with "how to", "how do I", "how can I", or describes a step-by-step task
 - TYPE B "other": comparison, limitation, pricing, API/integration, review, definition, or any non-procedural question
 
-STEP 2 — Write the answer based on type:
+STEP 3 — Write the answer based on type:
 
 FOR TYPE A ("how to") questions:
 - Write structured markdown using this exact pattern:
@@ -1185,11 +1193,19 @@ Tool context:
 Questions to answer:
 ${qList}
 
-STEP 1 — Classify each question:
+STEP 1 — Rewrite each question so it reads like a real, grammatical FAQ heading:
+- Capitalize properly (sentence case, plus proper nouns and brand names like "${toolName}")
+- Fix grammar, spacing, and obvious typos
+- Add a question mark at the end (and only one)
+- Add small filler words ("the", "a", "is", "I", "my") where the keyword phrasing skipped them, so it reads naturally — e.g. "how to cancel dreamface subscription" -> "How do I cancel my Dreamface subscription?", "is dreamface app safe" -> "Is the Dreamface app safe?"
+- Do NOT change the meaning, do NOT swap to a different question, do NOT translate
+- Keep it concise (usually under 12 words)
+
+STEP 2 — Classify each (rewritten) question:
 - TYPE A "how to": starts with "how to", "how do I", "how can I", or describes a step-by-step task
 - TYPE B "other": comparison, limitation, pricing, API/integration, review, definition, or any non-procedural question
 
-STEP 2 — Write the answer based on type:
+STEP 3 — Write the answer based on type:
 
 FOR TYPE A ("how to") questions:
 - Write structured markdown using this exact pattern:
@@ -1211,7 +1227,7 @@ UNIVERSAL RULES for all answers:
 - Only state facts you can verify via Google Search
 
 OUTPUT: Return ONLY a JSON array with one object per question in the same order, no text before or after:
-[{"q":"<exact question text>","a":"<structured markdown OR prose>","video":{"url":"<youtube URL>","title":"<title>"} or null},...]`;
+[{"q":"<rewritten, grammatical question from STEP 1>","a":"<structured markdown OR prose>","video":{"url":"<youtube URL>","title":"<title>"} or null},...]`;
 
     const response = await callWithRetry(async () => {
       return ai.models.generateContent({
