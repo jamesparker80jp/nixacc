@@ -1040,47 +1040,26 @@ export async function stepFAQ_generate(
     });
 
     const featureList = features.slice(0, 5).join(", ");
-    const prompt = `You are writing FAQ content for "${toolName}" (${domain}), an AI/software tool.
+    const prompt = `Use your search access to find real questions that users ask about "${toolName}" (${domain}) on Reddit, Product Hunt, Hacker News, Google "People Also Ask", and tech forums. Focus on recurring pain points, compatibility questions, privacy concerns, practical limits, and comparisons with competitors.
 
-TOOL CONTEXT (already covered on the page — do NOT repeat these topics):
-- Description: ${description.slice(0, 400)}
-- Key features: ${featureList}
-- Pricing: ${pricingDetails.slice(0, 200)}
+Then output a JSON array of 5-6 FAQ entries based on what you found. Each answer should be 2-4 sentences, factual, specific, and focused on solving the user's actual problem.
 
-STEP 1 — FIND REAL QUESTIONS:
-Search Reddit (r/artificial, r/ChatGPT, r/MachineLearning, and topic-specific subreddits), Product Hunt comments, Hacker News threads, Google "People Also Ask", and tech forums for questions real users are asking about "${toolName}" (${domain}). Look for recurring problems, confusion points, and things users wish they had known before signing up.
+ALREADY COVERED on the page — do NOT repeat these topics:
+- Description: ${description.slice(0, 300)}
+- Features: ${featureList}
+- Pricing: ${pricingDetails.slice(0, 150)}
 
-STEP 2 — SELECT THE BEST 5-6 QUESTIONS:
-Pick the 5-6 most useful and commonly asked questions you found. Prioritize questions about:
-- Real user pain points and how to solve them
-- Integrations, API access, and compatibility with other tools
-- Data privacy, security, and GDPR/compliance
-- Practical limits, workarounds, and edge cases
-- How-to tips that help users get better results
-- Comparisons with the most common direct competitors
+RULES:
+- No questions about pricing or cost
+- No "What is ${toolName}?" or "What does ${toolName} do?"
+- No questions about the features listed above
+- Questions must be natural search queries (e.g. "Does ${toolName} have an API?", "Is ${toolName} GDPR compliant?")
+- Answers: factual and specific, 2-4 sentences, plain language
+- No em dashes, no "Absolutely"/"Certainly"/"Sure" openers
+- Skip any question you cannot answer with confidence
 
-STEP 3 — WRITE ACCURATE, HELPFUL ANSWERS:
-Answer each question with 2-4 sentences. Be specific and factual. Focus on solving the user's actual problem. Use plain language.
-
-STRICT RULES — violations will be rejected:
-- Do NOT ask about pricing, plans, or cost (already covered on the page)
-- Do NOT ask "What is ${toolName}?" or "What does ${toolName} do?" (already in the description)
-- Do NOT ask about core features already listed in the context above
-- Do NOT ask "Who is ${toolName} for?" (already in use cases)
-- Questions must be natural search queries real people type (e.g. "Does ${toolName} work offline?", "Can I use ${toolName} with Zapier?")
-- Answers must be factual and specific — no vague or marketing language
-- Do NOT use em dashes, do NOT start answers with "Absolutely", "Certainly", or "Sure"
-- Do NOT invent answers — if you are unsure about something, skip that question
-
-Return a JSON array of 5 or 6 items, one object per line, no extra text:
-[
-{"q":"Question?","a":"Answer in 2-4 sentences."},
-{"q":"Question?","a":"Answer in 2-4 sentences."},
-{"q":"Question?","a":"Answer in 2-4 sentences."},
-{"q":"Question?","a":"Answer in 2-4 sentences."},
-{"q":"Question?","a":"Answer in 2-4 sentences."},
-{"q":"Question?","a":"Answer in 2-4 sentences. (optional 6th if a strong question was found)"}
-]`;
+OUTPUT: Return ONLY the JSON array below, with no text before or after it:
+[{"q":"...","a":"..."},{"q":"...","a":"..."},{"q":"...","a":"..."},{"q":"...","a":"..."},{"q":"...","a":"..."}]`;
 
     const response = await callWithRetry(async () => {
       return ai.models.generateContent({
