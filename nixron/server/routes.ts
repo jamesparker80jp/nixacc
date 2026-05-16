@@ -1340,7 +1340,10 @@ Return ONLY valid JSON.`,
         tool.name,
         domain,
         tool.description || "",
-        lines
+        lines,
+        tool.pricingType || "paid",
+        tool.pricingDetails || "",
+        Boolean(tool.hasFreeTrialOption)
       );
 
       if (faqs.length === 0) {
@@ -1376,7 +1379,10 @@ Return ONLY valid JSON.`,
         tool.name,
         domain,
         tool.description || "",
-        [question.trim()]
+        [question.trim()],
+        tool.pricingType || "paid",
+        tool.pricingDetails || "",
+        Boolean(tool.hasFreeTrialOption)
       );
 
       if (faqs.length === 0) {
@@ -1468,7 +1474,10 @@ Return ONLY valid JSON.`,
         tool.name,
         domain,
         tool.description || "",
-        lines
+        lines,
+        tool.pricingType || "paid",
+        tool.pricingDetails || "",
+        Boolean(tool.hasFreeTrialOption)
       );
 
       if (faqs.length === 0) {

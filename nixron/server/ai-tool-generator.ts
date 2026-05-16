@@ -464,6 +464,10 @@ PRICING TYPE RULES (be accurate, do NOT default to freemium):
 - "hasFreeTrialOption": Set to true ONLY if the tool offers a time-limited free trial of paid features. A permanent free plan is NOT a free trial.
 - When unsure, default to "paid" rather than "freemium". Only mark as freemium when you have clear evidence the free tier provides real value.
 
+WORKED NEGATIVE EXAMPLE — trial-disguised-as-free-plan (DO NOT mis-classify):
+- Cursor (cursor.com) lists a tier called "Hobby" at $0/mo. This looks like a free plan, but the Hobby tier is actually a 14-day Pro trial after which the free experience is severely limited. Cursor is "paid" + "hasFreeTrialOption": true. It is NOT "freemium".
+- General rule: if the "$0" tier is really a time-limited trial of the paid product, or becomes near-useless after a trial window expires, classify the tool as "paid" with "hasFreeTrialOption": true. Tier names like "Hobby", "Starter", "Free", or "Basic" do NOT automatically mean freemium — check whether the $0 tier remains genuinely useful long-term, not just for the trial window.
+
 PRICING DETAILS FORMAT:
 - Show ONLY monthly prices (e.g. "Pro: $139/mo."). Do NOT show annual pricing alongside monthly (no "billed annually" alternatives).
 - If a tool only offers annual billing with no monthly option, show the annual price labeled clearly (e.g. "Pro: $1,200/year.").
@@ -1031,6 +1035,8 @@ export async function stepFAQ_generate(
   description: string,
   features: string[],
   pricingDetails: string,
+  pricingType: string,
+  hasFreeTrialOption: boolean,
   onProgress?: (p: PipelineProgress) => void
 ): Promise<GeneratedFAQ[]> {
   onProgress?.({ step: "generating", message: "Generating FAQ content..." });
@@ -1053,6 +1059,17 @@ ALREADY ON THE PAGE — skip any question that overlaps with these:
 - Description: ${description.slice(0, 300)}
 - Features: ${featureList}
 - Pricing: ${pricingDetails.slice(0, 150)}
+
+VERIFIED PRICING FACTS for ${toolName} (DO NOT CONTRADICT — these come from our database):
+- Pricing type: ${pricingType}
+- Has free trial: ${hasFreeTrialOption ? "yes" : "no"}
+- Pricing details: ${pricingDetails || "not specified"}
+RULES:
+- If "Has free trial" is "yes", NEVER write that ${toolName} has no free trial. Either confirm it exists or describe what the trial covers.
+- If pricing type is "freemium", NEVER write that ${toolName} has no free plan. There is a permanent free tier.
+- If pricing type is "free" or "open-source", NEVER write that ${toolName} costs money or requires payment.
+- If pricing type is "paid" and "Has free trial" is "no", do NOT invent a free trial.
+- When in doubt about any pricing fact, omit the claim rather than guess.
 
 QUESTION FORMAT:
 - Phrase each question exactly as someone would type it into Google (short, keyword-rich, direct)
@@ -1180,7 +1197,10 @@ export async function stepFAQ_fromQuestions(
   toolName: string,
   domain: string,
   description: string,
-  questions: string[]
+  questions: string[],
+  pricingType: string = "paid",
+  pricingDetails: string = "",
+  hasFreeTrialOption: boolean = false
 ): Promise<GeneratedFAQ[]> {
   if (questions.length === 0) return [];
 
@@ -1201,6 +1221,17 @@ Tool context:
 - Name: ${toolName}
 - Website: ${domain}
 - Description: ${description.slice(0, 400)}
+
+VERIFIED PRICING FACTS for ${toolName} (DO NOT CONTRADICT — these come from our database):
+- Pricing type: ${pricingType}
+- Has free trial: ${hasFreeTrialOption ? "yes" : "no"}
+- Pricing details: ${pricingDetails || "not specified"}
+RULES:
+- If "Has free trial" is "yes", NEVER write that ${toolName} has no free trial. Either confirm it exists or describe what the trial covers.
+- If pricing type is "freemium", NEVER write that ${toolName} has no free plan. There is a permanent free tier.
+- If pricing type is "free" or "open-source", NEVER write that ${toolName} costs money or requires payment.
+- If pricing type is "paid" and "Has free trial" is "no", do NOT invent a free trial.
+- When in doubt about any pricing fact, omit the claim rather than guess.
 
 Questions to answer:
 ${qList}

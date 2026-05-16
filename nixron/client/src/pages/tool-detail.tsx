@@ -19,6 +19,10 @@ function tagSlug(tag: string): string {
 function getStartingPrice(pricingDetails: string | null, pricingType: string): string | null {
   if (!pricingDetails) return null;
   if (pricingType === "free" || pricingType === "open-source") return null;
+  // For freemium tools the lowest tier is $0 by definition, so a "From $X" label
+  // (which deliberately skips the $0 tier) contradicts the Freemium badge. The
+  // badge alone communicates the pricing model — suppress the "From" label here.
+  if (pricingType === "freemium") return null;
   const enPrices = pricingDetails.match(/\$[\d,.]+(?:\/\w+)?/g);
   const intlPrices = pricingDetails.match(/[\d,.]+\s*\$(?:\/\w+)?/g);
   const prices = enPrices || intlPrices;
