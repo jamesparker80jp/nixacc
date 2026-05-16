@@ -90,6 +90,7 @@ export interface TokenUsage {
 export interface GeneratedFAQ {
   q: string;
   a: string;
+  video?: { url: string; title: string } | null;
 }
 
 export interface GeneratedToolData {
@@ -1091,7 +1092,16 @@ OUTPUT: Return ONLY the JSON array, no text before or after:
               return typeof q === "string" && q.length > 5 && typeof a === "string" && a.length > 20;
             })
             .slice(0, 6)
-            .map((item: Record<string, unknown>) => ({ q: String(item.q).trim(), a: String(item.a).trim() }));
+            .map((item: Record<string, unknown>) => {
+              const v = (item as any).video;
+              return {
+                q: String(item.q).trim(),
+                a: String(item.a).trim(),
+                video: v && typeof v === "object" && v.url && v.title
+                  ? { url: String(v.url), title: String(v.title) }
+                  : null,
+              };
+            });
         }
       } catch { /* fall through to line-by-line */ }
     }
@@ -1157,13 +1167,33 @@ Tool context:
 Questions to answer:
 ${qList}
 
-ANSWER FORMAT per question:
-- Sentence 1: direct, standalone answer (featured-snippet style — someone should be able to read just this sentence and get the answer)
-- Sentences 2-3: supporting context, specifics, or useful follow-up detail
-- Plain language, no em dashes, no "Absolutely"/"Certainly"/"Sure", no "Great question"
+STEP 1 — Classify each question:
+- TYPE A "how to": starts with "how to", "how do I", "how can I", or describes a step-by-step task
+- TYPE B "other": comparison, limitation, pricing, API/integration, review, definition, or any non-procedural question
+
+STEP 2 — Write the answer based on type:
+
+FOR TYPE A ("how to") questions:
+- Write structured markdown using this exact pattern:
+  - One brief intro sentence (plain text, no markdown)
+  - One or more platform/scenario sections as ## headings (e.g. "## On iPhone/iPad", "## On Android", "## On Desktop/Web") — only include sections that are actually relevant
+  - Numbered steps under each section
+  - Bold the key UI element names in each step using **bold** (button names, menu labels, app names)
+  - Use \\n for newlines inside the JSON string
+- Search YouTube for a relevant step-by-step tutorial video on this exact task and set "video" to {"url":"<youtube watch URL>","title":"<video title>"}
+- If no clearly relevant YouTube tutorial exists, set "video" to null
+
+FOR TYPE B ("other") questions:
+- 2-4 sentences of featured-snippet style prose: sentence 1 is a direct standalone answer, sentences 2-3 add context or specifics
+- No markdown, no headings, no bullet points
+- Set "video" to null
+
+UNIVERSAL RULES for all answers:
+- No em dashes, no "Absolutely"/"Certainly"/"Sure", no "Great question"
+- Only state facts you can verify via Google Search
 
 OUTPUT: Return ONLY a JSON array with one object per question in the same order, no text before or after:
-[{"q":"<exact question text>","a":"<your answer>"},...]`;
+[{"q":"<exact question text>","a":"<structured markdown OR prose>","video":{"url":"<youtube URL>","title":"<title>"} or null},...]`;
 
     const response = await callWithRetry(async () => {
       return ai.models.generateContent({
@@ -1192,7 +1222,16 @@ OUTPUT: Return ONLY a JSON array with one object per question in the same order,
               const { q, a } = item as Record<string, unknown>;
               return typeof q === "string" && q.length > 5 && typeof a === "string" && a.length > 20;
             })
-            .map((item: Record<string, unknown>) => ({ q: String(item.q).trim(), a: String(item.a).trim() }));
+            .map((item: Record<string, unknown>) => {
+              const v = (item as any).video;
+              return {
+                q: String(item.q).trim(),
+                a: String(item.a).trim(),
+                video: v && typeof v === "object" && v.url && v.title
+                  ? { url: String(v.url), title: String(v.title) }
+                  : null,
+              };
+            });
         }
       } catch { /* fall through to line-by-line */ }
     }
@@ -1202,7 +1241,7 @@ OUTPUT: Return ONLY a JSON array with one object per question in the same order,
       let match;
       while ((match = objPattern.exec(raw)) !== null) {
         if (match[1].length > 5 && match[2].length > 20) {
-          faqs.push({ q: match[1].trim(), a: match[2].trim() });
+          faqs.push({ q: match[1].trim(), a: match[2].trim(), video: null });
         }
       }
     }

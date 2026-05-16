@@ -145,7 +145,132 @@ interface EditState {
   useCases: string[];
 }
 
-interface FaqItem { q: string; a: string; }
+interface FaqItem {
+  q: string;
+  a: string;
+  video?: { url: string; title: string } | null;
+}
+
+function stripMarkdown(text: string): string {
+  return text
+    .replace(/^#{1,6}\s+/gm, "")
+    .replace(/\*\*([^*]+)\*\*/g, "$1")
+    .replace(/\*([^*]+)\*/g, "$1")
+    .replace(/^\d+\.\s+/gm, "")
+    .replace(/^[-*]\s+/gm, "")
+    .replace(/\n{2,}/g, " ")
+    .replace(/\n/g, " ")
+    .trim();
+}
+
+function extractYoutubeId(url: string): string | null {
+  const m = url.match(/(?:youtube\.com\/watch\?v=|youtu\.be\/|youtube\.com\/embed\/)([a-zA-Z0-9_-]{11})/);
+  return m ? m[1] : null;
+}
+
+function renderFaqMarkdown(text: string): React.ReactNode {
+  const lines = text.split("\n");
+  const elements: React.ReactNode[] = [];
+  let listItems: React.ReactNode[] = [];
+  let listType: "ol" | "ul" | null = null;
+  let key = 0;
+
+  const boldify = (t: string): React.ReactNode => {
+    const parts = t.split(/\*\*([^*]+)\*\*/);
+    return parts.map((part, idx) =>
+      idx % 2 === 1 ? <strong key={idx}>{part}</strong> : part
+    );
+  };
+
+  const flushList = () => {
+    if (listType === "ol" && listItems.length) {
+      elements.push(
+        <ol key={key++} className="list-decimal list-inside space-y-1 my-2 pl-1">
+          {listItems}
+        </ol>
+      );
+    } else if (listType === "ul" && listItems.length) {
+      elements.push(
+        <ul key={key++} className="list-disc list-inside space-y-1 my-2 pl-1">
+          {listItems}
+        </ul>
+      );
+    }
+    listItems = [];
+    listType = null;
+  };
+
+  for (const line of lines) {
+    if (/^#{1,3}\s/.test(line)) {
+      flushList();
+      elements.push(
+        <p key={key++} className="text-xs font-semibold text-foreground mt-3 mb-1 uppercase tracking-wide">
+          {line.replace(/^#{1,3}\s+/, "")}
+        </p>
+      );
+    } else if (/^\d+\.\s/.test(line)) {
+      if (listType !== "ol") { flushList(); listType = "ol"; }
+      const content = line.replace(/^\d+\.\s+/, "");
+      listItems.push(
+        <li key={key++} className="text-sm text-muted-foreground leading-relaxed">
+          {boldify(content)}
+        </li>
+      );
+    } else if (/^[-*]\s/.test(line)) {
+      if (listType !== "ul") { flushList(); listType = "ul"; }
+      const content = line.replace(/^[-*]\s+/, "");
+      listItems.push(
+        <li key={key++} className="text-sm text-muted-foreground leading-relaxed">
+          {boldify(content)}
+        </li>
+      );
+    } else if (line.trim() === "") {
+      flushList();
+    } else {
+      flushList();
+      elements.push(
+        <p key={key++} className="text-sm text-muted-foreground leading-relaxed">
+          {boldify(line)}
+        </p>
+      );
+    }
+  }
+  flushList();
+  return <>{elements}</>;
+}
+
+function YoutubeCard({ video }: { video: { url: string; title: string } }) {
+  const videoId = extractYoutubeId(video.url);
+  return (
+    <a
+      href={video.url}
+      target="_blank"
+      rel="noopener noreferrer"
+      className="flex items-center gap-3 mt-3 p-2.5 rounded-lg border border-border/60 bg-muted/40 hover:bg-muted transition-colors group"
+    >
+      {videoId && (
+        <div className="relative flex-shrink-0 w-20 h-[46px] rounded overflow-hidden bg-black">
+          <img
+            src={`https://img.youtube.com/vi/${videoId}/hqdefault.jpg`}
+            alt={video.title}
+            className="w-full h-full object-cover"
+          />
+          <div className="absolute inset-0 flex items-center justify-center bg-black/30">
+            <svg className="w-5 h-5 text-white drop-shadow" fill="currentColor" viewBox="0 0 24 24">
+              <path d="M8 5v14l11-7z" />
+            </svg>
+          </div>
+        </div>
+      )}
+      <div className="min-w-0 flex-1">
+        <p className="text-xs font-medium text-foreground line-clamp-2 group-hover:text-primary transition-colors">
+          {video.title}
+        </p>
+        <p className="text-[10px] text-muted-foreground mt-0.5">Watch on YouTube</p>
+      </div>
+    </a>
+  );
+}
 
 function FaqSection({ tool }: { tool: ToolWithCategory }) {
   const rawFaq = (tool as any).faq as string | null;
@@ -177,7 +302,7 @@ function FaqSection({ tool }: { tool: ToolWithCategory }) {
     mainEntity: items.map(item => ({
       "@type": "Question",
       name: item.q,
-      acceptedAnswer: { "@type": "Answer", text: item.a },
+      acceptedAnswer: { "@type": "Answer", text: stripMarkdown(item.a) },
     })),
   };
 
@@ -189,25 +314,32 @@ function FaqSection({ tool }: { tool: ToolWithCategory }) {
       />
       <h2 className="text-lg font-bold mb-3">Frequently Asked Questions</h2>
       <div className="divide-y divide-border/60 rounded-xl border border-border/60 overflow-hidden">
-        {items.map((item, i) => (
-          <div key={i}>
-            <button
-              onClick={() => setOpenIdx(openIdx === i ? null : i)}
-              className="w-full flex items-start justify-between gap-3 px-4 py-3.5 text-left hover:bg-muted/40 transition-colors"
-              aria-expanded={openIdx === i}
-            >
-              <span className="text-sm font-medium text-foreground leading-snug">{item.q}</span>
-              <ChevronRight
-                className={`w-4 h-4 text-muted-foreground shrink-0 mt-0.5 transition-transform ${openIdx === i ? "rotate-90" : ""}`}
-              />
-            </button>
-            {openIdx === i && (
-              <div className="px-4 pb-4 pt-0">
-                <p className="text-sm text-muted-foreground leading-relaxed">{item.a}</p>
-              </div>
-            )}
-          </div>
-        ))}
+        {items.map((item, i) => {
+          const isMarkdown = /^#{1,3}\s/m.test(item.a) || /^\d+\.\s/m.test(item.a);
+          return (
+            <div key={i}>
+              <button
+                onClick={() => setOpenIdx(openIdx === i ? null : i)}
+                className="w-full flex items-start justify-between gap-3 px-4 py-3.5 text-left hover:bg-muted/40 transition-colors"
+                aria-expanded={openIdx === i}
+              >
+                <span className="text-sm font-medium text-foreground leading-snug">{item.q}</span>
+                <ChevronRight
+                  className={`w-4 h-4 text-muted-foreground shrink-0 mt-0.5 transition-transform ${openIdx === i ? "rotate-90" : ""}`}
+                />
+              </button>
+              {openIdx === i && (
+                <div className="px-4 pb-4 pt-0">
+                  {isMarkdown
+                    ? <div>{renderFaqMarkdown(item.a)}</div>
+                    : <p className="text-sm text-muted-foreground leading-relaxed">{item.a}</p>
+                  }
+                  {item.video && <YoutubeCard video={item.video} />}
+                </div>
+              )}
+            </div>
+          );
+        })}
       </div>
     </section>
   );
