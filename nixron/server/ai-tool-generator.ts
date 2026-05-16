@@ -1040,9 +1040,9 @@ export async function stepFAQ_generate(
     });
 
     const featureList = features.slice(0, 5).join(", ");
-    const prompt = `Search Google for the People Also Ask questions and common search queries that appear when people look up "${toolName}" (${domain}). Search for question patterns like: "${toolName} vs", "is ${toolName} worth it", "does ${toolName} have API", "how to use ${toolName}", "${toolName} alternatives", "${toolName} GDPR", "${toolName} free", "${toolName} review".
+    const prompt = `Search Google for the People Also Ask questions and common search queries that appear when people look up "${toolName}" (${domain}). Search for question patterns like: "${toolName} vs", "is ${toolName} worth it", "does ${toolName} have API", "how to use ${toolName}", "${toolName} alternatives", "${toolName} GDPR", "${toolName} data privacy", "${toolName} review".
 
-Select 5-6 questions that real people search on Google and that have clear, factual answers. Cover a spread of intent types across your selection: at least one comparison or alternative, one how-to, one limitation or gotcha, one integration or API question, and one privacy/compliance or use-case question.
+Select 5-6 questions that real people search on Google and that have clear, factual answers. Cover a spread of intent types across your selection: at least one comparison or alternative, one how-to, one limitation or gotcha, one integration or API question, and at least one privacy/compliance or security question (not a use-case question as a substitute).
 
 ALREADY ON THE PAGE — skip any question that overlaps with these:
 - Description: ${description.slice(0, 300)}
