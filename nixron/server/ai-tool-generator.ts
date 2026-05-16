@@ -1080,6 +1080,7 @@ Return a JSON array, one object per line, no extra text:
         model: "gemini-3.1-pro-preview",
         contents: [{ role: "user", parts: [{ text: prompt }] }],
         config: {
+          tools: [{ googleSearch: {} }],
           maxOutputTokens: 2048,
           temperature: 0.4,
         },
